@@ -12,8 +12,10 @@ import '../models/study_set.dart';
 import '../services/figure_store.dart';
 import '../services/import_service.dart';
 import '../services/source_file_store.dart';
+import '../services/stockage.dart';
 import '../state/app_state.dart';
 import 'error_handling.dart';
+import 'explorateur_screen.dart';
 import 'format.dart';
 import 'set_screen.dart';
 import 'source_detail_screen.dart';
@@ -237,13 +239,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ).textTheme.bodySmall?.copyWith(height: 1.45),
               ),
               const SizedBox(height: 18),
+              if (explorateurStockageSupported) ...[
+                _AddOption(
+                  icon: Icons.folder_open_rounded,
+                  title: 'Parcourir l\'appareil',
+                  subtitle:
+                      'Tout le stockage : Téléchargements, Documents, WhatsApp…',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _parcourirStockage();
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
               _AddOption(
                 icon: Icons.upload_file_outlined,
                 title: 'Importer un fichier',
                 subtitle: 'PDF, Word, PowerPoint ou TXT',
                 onTap: () {
                   Navigator.pop(context);
-                  _importFile();
+                  _importerAvecSelecteur();
                 },
               ),
               const SizedBox(height: 10),
@@ -273,7 +288,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Future<void> _importFile() async {
+  Future<void> _parcourirStockage() async {
+    final choix = await ouvrirExplorateur(
+      context,
+      extensions: extensionsCours,
+      filtres: filtresCours,
+      titre: 'Choisir des cours',
+    );
+    if (choix == null || !mounted) return;
+    if (choix.versSelecteur) {
+      await _importerAvecSelecteur();
+      return;
+    }
+    await _importerFichiersChoisis(choix.fichiers);
+  }
+
+  Future<void> _importerAvecSelecteur() async {
     final picked = await FilePicker.pickFile(
       dialogTitle: 'Choisir un cours',
       type: FileType.custom,
@@ -282,7 +312,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (picked == null || !mounted) return;
     final app = context.read<AppState>();
     final ext = _extensionOf(picked.name);
-    final defaultTitle = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+    final defaultTitle = _titreDepuisNom(picked.name);
 
     if (!sourceFileStorageSupported) {
       await _importFileOnline(app, picked, ext);
@@ -292,7 +322,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final info = await showDialog<(String, String)>(
       context: context,
       builder: (_) => _SourceInfoDialog(
-        defaultTitle: defaultTitle.isEmpty ? 'Cours importé' : defaultTitle,
+        defaultTitle: defaultTitle,
         note: ext == 'txt'
             ? null
             : 'Le fichier est copié dans l\'application, sans connexion. '
@@ -304,43 +334,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     setState(() => _busyLabel = 'Copie du fichier…');
     try {
-      final chemin = picked.path;
-      final sourceId = const Uuid().v4();
-      Uint8List? contenu;
-      var text = '';
-      if (ext == 'txt') {
-        contenu = await picked.readAsBytes();
-        text = utf8.decode(contenu, allowMalformed: true).trim();
-        if (text.length > 500000) text = text.substring(0, 500000);
-      }
-      final filePath = await saveSourceFile(
-        sourceId: sourceId,
-        fileName: picked.name,
-        sourcePath: chemin,
-        bytes: contenu,
+      final source = await _creerSource(
+        app,
+        nom: picked.name,
+        titre: info.$1,
+        subject: info.$2,
+        chemin: picked.path,
+        bytes: ext == 'txt' ? await picked.readAsBytes() : null,
       );
-      if (filePath == null) {
-        if (mounted)
+      if (source == null) {
+        if (mounted) {
           showToast(
             context,
             'Impossible de copier ce fichier dans l\'application.',
           );
+        }
         return;
       }
-      final now = DateTime.now();
-      final source = SourceDoc(
-        id: sourceId,
-        title: info.$1,
-        subject: info.$2,
-        text: text,
-        origin: ext,
-        fileName: picked.name,
-        filePath: filePath,
-        partsKind: ext == 'txt' ? 'part' : '',
-        createdAt: now,
-        updatedAt: now,
-      );
-      await app.addSource(source);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -352,6 +362,152 @@ class _LibraryScreenState extends State<LibraryScreen> {
     } finally {
       if (mounted) setState(() => _busyLabel = null);
     }
+  }
+
+  Future<void> _importerFichiersChoisis(List<ElementStockage> fichiers) async {
+    if (fichiers.isEmpty) return;
+    final app = context.read<AppState>();
+
+    if (fichiers.length == 1) {
+      final fichier = fichiers.first;
+      final info = await showDialog<(String, String)>(
+        context: context,
+        builder: (_) => _SourceInfoDialog(
+          defaultTitle: _titreDepuisNom(fichier.nom),
+          note: _extensionOf(fichier.nom) == 'txt'
+              ? null
+              : 'Le fichier est copié dans l\'application, sans connexion. '
+                    'Son texte sera extrait une seule fois, à la première génération '
+                    'de support (connexion nécessaire).',
+        ),
+      );
+      if (info == null || !mounted) return;
+      setState(() => _busyLabel = 'Copie du fichier…');
+      try {
+        final source = await _creerSource(
+          app,
+          nom: fichier.nom,
+          titre: info.$1,
+          subject: info.$2,
+          chemin: fichier.chemin,
+        );
+        if (source == null) {
+          if (mounted) {
+            showToast(
+              context,
+              'Impossible de copier ce fichier dans l\'application.',
+            );
+          }
+          return;
+        }
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SourceDetailScreen(sourceId: source.id),
+          ),
+        );
+      } catch (error) {
+        if (mounted) await handleAppError(context, app, error);
+      } finally {
+        if (mounted) setState(() => _busyLabel = null);
+      }
+      return;
+    }
+
+    final subject = await showDialog<String>(
+      context: context,
+      builder: (_) => _BatchSourceInfoDialog(count: fichiers.length),
+    );
+    if (subject == null || !mounted) return;
+
+    var ajoutes = 0;
+    var ignores = 0;
+    try {
+      for (var i = 0; i < fichiers.length; i++) {
+        if (!mounted) return;
+        setState(() => _busyLabel = 'Copie ${i + 1} sur ${fichiers.length}…');
+        final fichier = fichiers[i];
+        final dejaVu = app.sources.any(
+          (source) =>
+              (source.fileName ?? '').toLowerCase() ==
+              fichier.nom.toLowerCase(),
+        );
+        if (dejaVu) {
+          ignores++;
+          continue;
+        }
+        final source = await _creerSource(
+          app,
+          nom: fichier.nom,
+          titre: _titreDepuisNom(fichier.nom),
+          subject: subject,
+          chemin: fichier.chemin,
+        );
+        if (source != null) ajoutes++;
+      }
+      if (!mounted) return;
+      final morceaux = <String>[
+        '$ajoutes cours ajouté${ajoutes > 1 ? 's' : ''}',
+        if (ignores > 0) '$ignores déjà présent${ignores > 1 ? 's' : ''}',
+      ];
+      showToast(context, morceaux.join(' · '));
+    } catch (error) {
+      if (mounted) await handleAppError(context, app, error);
+    } finally {
+      if (mounted) setState(() => _busyLabel = null);
+    }
+  }
+
+  /// Copie un fichier choisi dans le stockage privé et crée le cours associé.
+  Future<SourceDoc?> _creerSource(
+    AppState app, {
+    required String nom,
+    required String titre,
+    required String subject,
+    String? chemin,
+    Uint8List? bytes,
+  }) async {
+    final ext = _extensionOf(nom);
+    var text = '';
+    if (ext == 'txt' && bytes != null) text = _texteDepuis(bytes);
+    final sourceId = const Uuid().v4();
+    final filePath = await saveSourceFile(
+      sourceId: sourceId,
+      fileName: nom,
+      sourcePath: chemin,
+      bytes: ext == 'txt' ? bytes : null,
+    );
+    if (filePath == null) return null;
+    if (ext == 'txt' && text.isEmpty) {
+      final copie = await readSourceFile(filePath);
+      if (copie != null) text = _texteDepuis(copie);
+    }
+    final now = DateTime.now();
+    final source = SourceDoc(
+      id: sourceId,
+      title: titre,
+      subject: subject,
+      text: text,
+      origin: ext,
+      fileName: nom,
+      filePath: filePath,
+      partsKind: ext == 'txt' ? 'part' : '',
+      createdAt: now,
+      updatedAt: now,
+    );
+    await app.addSource(source);
+    return source;
+  }
+
+  String _texteDepuis(Uint8List bytes) {
+    var text = utf8.decode(bytes, allowMalformed: true).trim();
+    if (text.length > 500000) text = text.substring(0, 500000);
+    return text;
+  }
+
+  String _titreDepuisNom(String nom) {
+    final titre = nom.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+    return titre.isEmpty ? 'Cours importé' : titre;
   }
 
   /// Version web : pas de dossier privé ni de copie possible, donc on garde
@@ -468,6 +624,55 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _importJson() async {
+    if (!explorateurStockageSupported) {
+      await _importJsonAvecSelecteur();
+      return;
+    }
+    final choix = await ouvrirExplorateur(
+      context,
+      extensions: extensionsJson,
+      titre: 'Choisir un support JSON',
+      detail: 'import dans Mnemo',
+    );
+    if (choix == null || !mounted) return;
+    if (choix.versSelecteur) {
+      await _importJsonAvecSelecteur();
+      return;
+    }
+    if (choix.fichiers.isEmpty) return;
+
+    final app = context.read<AppState>();
+    setState(() => _busyLabel = 'Import du support…');
+    try {
+      var sets = 0;
+      var sources = 0;
+      var exams = 0;
+      for (final fichier in choix.fichiers) {
+        final bytes = await lireFichierLocal(fichier.chemin);
+        if (bytes == null) continue;
+        final payload = ImportService.parse(
+          utf8.decode(bytes, allowMalformed: true),
+        );
+        await app.importPayload(payload);
+        sets += payload.sets.length;
+        sources += payload.sources.length;
+        exams += payload.exams.length;
+      }
+      if (!mounted) return;
+      showToast(
+        context,
+        'Import terminé : $sets ${plural(sets, 'support')}'
+        '${sources == 0 ? '' : ' et $sources ${plural(sources, 'cours')}'}'
+        '${exams == 0 ? '' : ' et $exams examen${exams > 1 ? 's' : ''}'}.',
+      );
+    } catch (error) {
+      if (mounted) await handleAppError(context, app, error);
+    } finally {
+      if (mounted) setState(() => _busyLabel = null);
+    }
+  }
+
+  Future<void> _importJsonAvecSelecteur() async {
     final picked = await FilePicker.pickFile(
       dialogTitle: 'Choisir un fichier JSON',
       type: FileType.custom,
@@ -846,6 +1051,63 @@ class _SourceInfoDialogState extends State<_SourceInfoDialog> {
             ));
           },
           child: const Text('Continuer'),
+        ),
+      ],
+    );
+  }
+}
+
+class _BatchSourceInfoDialog extends StatefulWidget {
+  const _BatchSourceInfoDialog({required this.count});
+
+  final int count;
+
+  @override
+  State<_BatchSourceInfoDialog> createState() => _BatchSourceInfoDialogState();
+}
+
+class _BatchSourceInfoDialogState extends State<_BatchSourceInfoDialog> {
+  final TextEditingController _subject = TextEditingController(text: 'Général');
+
+  @override
+  void dispose() {
+    _subject.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Ajouter ${widget.count} cours'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _subject,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Matière commune'),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Chaque cours portera le nom de son fichier. Tu pourras les '
+            'renommer ensuite.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final subject = _subject.text.trim();
+            Navigator.pop(context, subject.isEmpty ? 'Général' : subject);
+          },
+          child: const Text('Ajouter'),
         ),
       ],
     );

@@ -8,8 +8,10 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../services/export_service.dart';
 import '../services/import_service.dart';
+import '../services/stockage.dart';
 import '../state/app_state.dart';
 import 'error_handling.dart';
+import 'explorateur_screen.dart';
 import 'widgets/common.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -365,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('Mnemo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        Text('Version 1.6.0', style: Theme.of(context).textTheme.bodySmall),
+                        Text('Version 1.7.0', style: Theme.of(context).textTheme.bodySmall),
                       ],
                     ),
                   ],
@@ -440,18 +442,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _importBackup(BuildContext context, AppState app) async {
-    final picked = await FilePicker.pickFile(
-      dialogTitle: 'Choisir une sauvegarde Mnemo',
-      type: FileType.custom,
-      allowedExtensions: const ['json'],
-    );
-    if (picked == null || !context.mounted) return;
+    Uint8List? bytes;
+    if (explorateurStockageSupported) {
+      final choix = await ouvrirExplorateur(
+        context,
+        extensions: extensionsJson,
+        titre: 'Choisir une sauvegarde Mnemo',
+        detail: 'import dans Mnemo',
+      );
+      if (choix == null || !context.mounted) return;
+      if (!choix.versSelecteur) {
+        if (choix.fichiers.isEmpty) return;
+        bytes = await lireFichierLocal(choix.fichiers.first.chemin);
+        if (bytes == null) {
+          if (context.mounted) {
+            showToast(context, 'Impossible de lire ce fichier.');
+          }
+          return;
+        }
+      }
+    }
+    if (bytes == null) {
+      final picked = await FilePicker.pickFile(
+        dialogTitle: 'Choisir une sauvegarde Mnemo',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (picked == null || !context.mounted) return;
+      bytes = await picked.readAsBytes();
+    }
     try {
-      final bytes = await picked.readAsBytes();
-      final payload = ImportService.parse(utf8.decode(bytes, allowMalformed: true));
+      final payload = ImportService.parse(
+        utf8.decode(bytes, allowMalformed: true),
+      );
       await app.importPayload(payload);
       if (!context.mounted) return;
-      showToast(context, 'Sauvegarde importée : ${payload.total} élément${payload.total > 1 ? 's' : ''}.');
+      showToast(
+        context,
+        'Sauvegarde importée : ${payload.total} élément${payload.total > 1 ? 's' : ''}.',
+      );
     } catch (error) {
       if (context.mounted) await handleAppError(context, app, error);
     }
