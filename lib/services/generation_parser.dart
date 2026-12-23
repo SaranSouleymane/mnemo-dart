@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/api_client.dart';
 import '../models/common.dart';
+import '../models/source.dart';
 import '../models/study_set.dart';
 
 /// Transforme la réponse JSON du serveur en objet local prêt à être enregistré.
@@ -14,7 +15,7 @@ class GenerationParser {
     required String difficulty,
     String? sourceId,
     String? fallbackTitle,
-    Map<int, String> figurePaths = const {},
+    Map<int, FigureRef> figures = const {},
   }) {
     final data = result.data;
     final now = DateTime.now();
@@ -30,6 +31,7 @@ class GenerationParser {
 
     var content = data['content_markdown']?.toString();
     final keyPoints = asStringList(data['key_points']);
+    final figuresSynthese = <FigureRef>[];
     final cards = <FlashcardItem>[];
     final questions = <QuizItem>[];
     final exercises = <ExerciseItem>[];
@@ -37,9 +39,11 @@ class GenerationParser {
     switch (result.kind) {
       case StudyKind.summary:
         content ??= '';
+        figuresSynthese.addAll(_pagesFigures(data['figures'], figures));
         break;
       case StudyKind.fiche:
         content = _ficheToMarkdown(data, title);
+        figuresSynthese.addAll(_pagesFigures(data['figures'], figures));
         break;
       case StudyKind.flashcards:
         for (final item in asMapList(data['cards'])) {
@@ -51,12 +55,13 @@ class GenerationParser {
             front: front,
             back: back,
             hint: item['hint']?.toString(),
-            figurePath: figurePaths[asInt(item['figure'], -1)],
+            figurePath: figures[asInt(item['figure'], -1)]?.path,
             due: now,
           ));
         }
         break;
       case StudyKind.quiz:
+        // Un QCM ne reçoit jamais de schéma : la capture peut contenir la réponse.
         for (final item in asMapList(data['questions'])) {
           final question = (item['question'] ?? '').toString().trim();
           final options = asStringList(item['options']);
@@ -71,7 +76,6 @@ class GenerationParser {
             correct: correct,
             explanation: (item['explanation'] ?? '').toString(),
             difficulty: (item['difficulty'] ?? difficulty).toString(),
-            figurePath: figurePaths[asInt(item['figure'], -1)],
           ));
         }
         break;
@@ -85,6 +89,7 @@ class GenerationParser {
             question: question,
             answer: answer,
             difficulty: (item['difficulty'] ?? difficulty).toString(),
+            figurePath: figures[asInt(item['figure'], -1)]?.path,
           ));
         }
         break;
@@ -98,6 +103,7 @@ class GenerationParser {
       sourceId: sourceId,
       content: content,
       keyPoints: keyPoints,
+      figures: figuresSynthese,
       cards: cards,
       questions: questions,
       exercises: exercises,
@@ -106,6 +112,19 @@ class GenerationParser {
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  /// Pages citées par l'IA pour un résumé ou une fiche, dans l'ordre, sans
+  /// doublon et uniquement si le schéma existe localement.
+  static List<FigureRef> _pagesFigures(Object? raw, Map<int, FigureRef> references) {
+    final resultat = <FigureRef>[];
+    for (final page in asIntList(raw)) {
+      final figure = references[page];
+      if (figure != null && resultat.every((f) => f.page != page)) {
+        resultat.add(figure);
+      }
+    }
+    return resultat;
   }
 
   static String _ficheToMarkdown(Map<String, Object?> data, String title) {

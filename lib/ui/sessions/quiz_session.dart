@@ -8,7 +8,6 @@ import '../../services/session_resume.dart';
 import '../../state/app_state.dart';
 import '../format.dart';
 import '../widgets/common.dart';
-import '../widgets/figure_view.dart';
 
 class QuizSessionScreen extends StatefulWidget {
   const QuizSessionScreen({super.key, required this.setId, this.resume});
@@ -149,10 +148,6 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                           : 'Une seule réponse',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (question.figurePath != null) ...[
-                      const SizedBox(height: 14),
-                      FigureView(path: question.figurePath!, height: 190),
-                    ],
                     const SizedBox(height: 18),
                     for (
                       var option = 0;

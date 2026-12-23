@@ -336,7 +336,8 @@ class ApiClient {
         'difficulty': difficulty,
         'count': count,
         if (kind == StudyKind.quiz) 'quiz_types': quizTypes,
-        if (figures.isNotEmpty) 'figures': figures,
+        // Les captures du cours peuvent montrer la réponse : jamais de schéma en QCM.
+        if (kind != StudyKind.quiz && figures.isNotEmpty) 'figures': figures,
       };
       final response = await _client
           .post(_uri('/generate'), headers: _headers, body: jsonEncode(payload))

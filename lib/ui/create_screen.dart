@@ -507,7 +507,7 @@ class _CreateScreenState extends State<CreateScreen> {
     String? sourceText;
     String? title;
     final figures = <Map<String, Object?>>[];
-    final figurePaths = <int, String>{};
+    final figuresLocales = <int, FigureRef>{};
     if (fromCourse) {
       if (source.needsPreparation) {
         setState(() => _error = 'Prépare d\'abord le cours : son texte n\'est pas encore extrait.');
@@ -525,7 +525,7 @@ class _CreateScreenState extends State<CreateScreen> {
       for (final figure in source.figures) {
         if (_selection != null && !_selection!.contains(figure.page)) continue;
         figures.add({'page': figure.page, 'caption': figure.caption});
-        figurePaths[figure.page] = figure.path;
+        figuresLocales[figure.page] = figure;
       }
     } else {
       if (topic.length < 5) {
@@ -578,7 +578,7 @@ class _CreateScreenState extends State<CreateScreen> {
         // Un sujet libre ne doit jamais être rattaché au cours sélectionné.
         sourceId: fromCourse ? source.id : null,
         fallbackTitle: sourceText == null ? topic : title,
-        figurePaths: figurePaths,
+        figures: figuresLocales,
       );
       if (!mounted) return;
       await Navigator.of(context).push(

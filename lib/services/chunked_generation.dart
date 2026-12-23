@@ -162,6 +162,7 @@ class ChunkedGeneration {
         final contenus = parties
             .map((partie) => (partie['content_markdown'] ?? '').toString().trim())
             .where((contenu) => contenu.isNotEmpty);
+        final figures = _fusionnerFigures(parties);
         return {
           if (titres.isNotEmpty) 'title': titres.first,
           'content_markdown': contenus.join('\n\n---\n\n'),
@@ -169,11 +170,13 @@ class ChunkedGeneration {
             parties.expand((partie) => asStringList(partie['key_points'])).toList(),
             (point) => point.toLowerCase().trim(),
           ),
+          if (figures.isNotEmpty) 'figures': figures,
         };
       case StudyKind.fiche:
         final titres = parties
             .map((partie) => (partie['title'] ?? '').toString().trim())
             .where((titre) => titre.isNotEmpty);
+        final figures = _fusionnerFigures(parties);
         return {
           if (titres.isNotEmpty) 'title': titres.first,
           'sections': parties.expand((partie) => asMapList(partie['sections'])).toList(),
@@ -181,8 +184,21 @@ class ChunkedGeneration {
             parties.expand((partie) => asStringList(partie['mnemonics'])).toList(),
             (moyen) => moyen.toLowerCase().trim(),
           ),
+          if (figures.isNotEmpty) 'figures': figures,
         };
     }
+  }
+
+  /// Pages de schémas citées par les différentes parties, sans doublon et
+  /// plafonnées comme côté serveur.
+  static List<int> _fusionnerFigures(List<Map<String, Object?>> parties) {
+    final pages = <int>[];
+    for (final partie in parties) {
+      for (final page in asIntList(partie['figures'])) {
+        if (!pages.contains(page)) pages.add(page);
+      }
+    }
+    return pages.take(6).toList();
   }
 
   static List<T> _dedoublonner<T>(List<T> elements, String Function(T) cle) {

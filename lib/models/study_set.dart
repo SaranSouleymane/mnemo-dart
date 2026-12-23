@@ -1,4 +1,5 @@
 import 'common.dart';
+import 'source.dart';
 
 enum StudyKind { summary, fiche, flashcards, quiz, exercises }
 
@@ -108,7 +109,6 @@ class QuizItem {
     required this.correct,
     this.explanation = '',
     this.difficulty = 'moyen',
-    this.figurePath,
   });
 
   final String id;
@@ -118,7 +118,6 @@ class QuizItem {
   final List<int> correct;
   final String explanation;
   final String difficulty;
-  final String? figurePath;
 
   bool isCorrect(Set<int> selected) {
     if (selected.length != correct.length) return false;
@@ -142,7 +141,6 @@ class QuizItem {
     'correct': correct,
     'explanation': explanation,
     'difficulty': difficulty,
-    'figurePath': figurePath,
   };
 
   factory QuizItem.fromMap(Map<String, Object?> map) {
@@ -154,7 +152,6 @@ class QuizItem {
       correct: asIntList(map['correct']),
       explanation: (map['explanation'] ?? '').toString(),
       difficulty: (map['difficulty'] ?? 'moyen').toString(),
-      figurePath: map['figurePath']?.toString(),
     );
   }
 }
@@ -165,18 +162,21 @@ class ExerciseItem {
     required this.question,
     required this.answer,
     this.difficulty = 'moyen',
+    this.figurePath,
   });
 
   final String id;
   final String question;
   final String answer;
   final String difficulty;
+  final String? figurePath;
 
   Map<String, Object?> toMap() => {
     'id': id,
     'question': question,
     'answer': answer,
     'difficulty': difficulty,
+    'figurePath': figurePath,
   };
 
   factory ExerciseItem.fromMap(Map<String, Object?> map) {
@@ -185,6 +185,7 @@ class ExerciseItem {
       question: (map['question'] ?? '').toString(),
       answer: (map['answer'] ?? '').toString(),
       difficulty: (map['difficulty'] ?? 'moyen').toString(),
+      figurePath: map['figurePath']?.toString(),
     );
   }
 }
@@ -244,6 +245,7 @@ class StudySet {
     this.sourceId,
     this.content,
     this.keyPoints = const [],
+    this.figures = const [],
     this.cards = const [],
     this.questions = const [],
     this.exercises = const [],
@@ -259,6 +261,7 @@ class StudySet {
   final String? sourceId;
   final String? content; // markdown pour summary/fiche
   final List<String> keyPoints;
+  final List<FigureRef> figures; // schémas repris dans un résumé ou une fiche
   final List<FlashcardItem> cards;
   final List<QuizItem> questions;
   final List<ExerciseItem> exercises;
@@ -297,6 +300,7 @@ class StudySet {
     String? subject,
     String? content,
     List<String>? keyPoints,
+    List<FigureRef>? figures,
     List<FlashcardItem>? cards,
     List<QuizItem>? questions,
     List<ExerciseItem>? exercises,
@@ -311,6 +315,7 @@ class StudySet {
       sourceId: sourceId,
       content: content ?? this.content,
       keyPoints: keyPoints ?? this.keyPoints,
+      figures: figures ?? this.figures,
       cards: cards ?? this.cards,
       questions: questions ?? this.questions,
       exercises: exercises ?? this.exercises,
@@ -330,6 +335,7 @@ class StudySet {
     'sourceId': sourceId,
     'content': content,
     'keyPoints': keyPoints,
+    'figures': figures.map((figure) => figure.toMap()).toList(),
     'cards': cards.map((card) => card.toMap()).toList(),
     'questions': questions.map((question) => question.toMap()).toList(),
     'exercises': exercises.map((exercise) => exercise.toMap()).toList(),
@@ -350,6 +356,7 @@ class StudySet {
       sourceId: map['sourceId']?.toString(),
       content: map['content']?.toString(),
       keyPoints: asStringList(map['keyPoints']),
+      figures: asMapList(map['figures']).map(FigureRef.fromMap).toList(),
       cards: asMapList(map['cards']).map(FlashcardItem.fromMap).toList(),
       questions: asMapList(map['questions']).map(QuizItem.fromMap).toList(),
       exercises: asMapList(map['exercises']).map(ExerciseItem.fromMap).toList(),

@@ -6,6 +6,7 @@ import '../../models/study_set.dart';
 import '../../state/app_state.dart';
 import '../format.dart';
 import '../widgets/common.dart';
+import '../widgets/figure_view.dart';
 import '../widgets/markdown_view.dart';
 
 class ExerciseSessionScreen extends StatefulWidget {
@@ -111,6 +112,10 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                     exercise.question,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18, height: 1.5),
                   ),
+                  if (exercise.figurePath != null) ...[
+                    const SizedBox(height: 14),
+                    FigureView(path: exercise.figurePath!, height: 190),
+                  ],
                   if (_revealed) ...[
                     const SizedBox(height: 20),
                     AppCard(

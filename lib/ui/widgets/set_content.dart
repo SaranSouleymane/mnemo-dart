@@ -4,6 +4,7 @@ import '../../core/theme.dart';
 import '../../models/study_set.dart';
 import '../format.dart';
 import 'common.dart';
+import 'figure_view.dart';
 import 'markdown_view.dart';
 
 /// Affichage statique d'un support : sert à l'aperçu après génération
@@ -33,6 +34,33 @@ class SetContent extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             child: MarkdownView(markdown: content),
           ),
+        if (set.figures.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.image_outlined, size: 16, color: MnemoColors.textMuted),
+                    const SizedBox(width: 7),
+                    Text(
+                      'Schémas du cours',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ],
+                ),
+                for (final figure in set.figures) ...[
+                  const SizedBox(height: 12),
+                  FigureView(path: figure.path, caption: figure.caption, height: 190),
+                ],
+              ],
+            ),
+          ),
+        ],
         if (set.keyPoints.isNotEmpty) ...[
           const SizedBox(height: 16),
           AppCard(
@@ -330,6 +358,10 @@ class _ExercisePreview extends StatelessWidget {
             ),
           ),
           children: [
+            if (exercise.figurePath != null) ...[
+              FigureView(path: exercise.figurePath!, height: 170),
+              const SizedBox(height: 10),
+            ],
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
