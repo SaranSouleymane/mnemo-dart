@@ -6,6 +6,7 @@ import '../models/study_set.dart';
 import '../services/export_service.dart';
 import '../services/session_resume.dart';
 import '../state/app_state.dart';
+import 'export_dialogs.dart';
 import 'format.dart';
 import 'sessions/exercise_session.dart';
 import 'sessions/session_launcher.dart';
@@ -52,7 +53,27 @@ class SetScreen extends StatelessWidget {
                   break;
                 case 'share':
                   try {
-                    await ExportService.shareStudySet(set, source: source);
+                    var withFile = false;
+                    if (source != null &&
+                        ExportService.canShareSourceFile(source)) {
+                      final info = await ExportService.sourceFilesInfo([source]);
+                      if (!context.mounted) break;
+                      final choix = await demanderPartageAvecFichier(
+                        context,
+                        titre: set.title,
+                        fileName: source.fileName?.trim().isNotEmpty == true
+                            ? source.fileName!
+                            : source.title,
+                        bytes: info.bytes,
+                      );
+                      if (choix == null) break;
+                      withFile = choix;
+                    }
+                    await ExportService.shareStudySet(
+                      set,
+                      source: source,
+                      withFile: withFile,
+                    );
                   } catch (_) {
                     if (context.mounted) {
                       showToast(context, 'Export impossible.');
@@ -71,7 +92,7 @@ class SetScreen extends StatelessWidget {
             itemBuilder: (context) => const [
               PopupMenuItem(value: 'rename', child: Text('Renommer')),
               PopupMenuItem(value: 'pdf', child: Text('Exporter en PDF')),
-              PopupMenuItem(value: 'share', child: Text('Partager en JSON')),
+              PopupMenuItem(value: 'share', child: Text('Partager')),
               PopupMenuItem(value: 'delete', child: Text('Supprimer')),
             ],
           ),

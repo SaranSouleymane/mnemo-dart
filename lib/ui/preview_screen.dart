@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../models/study_set.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
+import 'export_dialogs.dart';
 import 'format.dart';
 import 'set_screen.dart';
 import 'widgets/common.dart';
@@ -133,7 +134,26 @@ class _PreviewScreenState extends State<PreviewScreen> {
     final app = context.read<AppState>();
     final source = app.sourceById(widget.set.sourceId);
     try {
-      await ExportService.shareStudySet(widget.set, source: source);
+      var withFile = false;
+      if (source != null && ExportService.canShareSourceFile(source)) {
+        final info = await ExportService.sourceFilesInfo([source]);
+        if (!context.mounted) return;
+        final choix = await demanderPartageAvecFichier(
+          context,
+          titre: widget.set.title,
+          fileName: source.fileName?.trim().isNotEmpty == true
+              ? source.fileName!
+              : source.title,
+          bytes: info.bytes,
+        );
+        if (choix == null) return;
+        withFile = choix;
+      }
+      await ExportService.shareStudySet(
+        widget.set,
+        source: source,
+        withFile: withFile,
+      );
     } catch (_) {
       if (!mounted) return;
       showToast(this.context, 'Export impossible.');

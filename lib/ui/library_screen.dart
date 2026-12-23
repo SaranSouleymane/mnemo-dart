@@ -631,7 +631,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final choix = await ouvrirExplorateur(
       context,
       extensions: extensionsJson,
-      titre: 'Choisir un support JSON',
+      titre: 'Choisir un support ou une sauvegarde',
       detail: 'import dans Mnemo',
     );
     if (choix == null || !mounted) return;
@@ -647,23 +647,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
       var sets = 0;
       var sources = 0;
       var exams = 0;
+      var files = 0;
       for (final fichier in choix.fichiers) {
         final bytes = await lireFichierLocal(fichier.chemin);
         if (bytes == null) continue;
-        final payload = ImportService.parse(
-          utf8.decode(bytes, allowMalformed: true),
-        );
+        final parsed = await ImportService.parseBytes(bytes);
+        final payload = await ImportService.restoreFiles(parsed);
         await app.importPayload(payload);
         sets += payload.sets.length;
         sources += payload.sources.length;
         exams += payload.exams.length;
+        files += parsed.files.length;
       }
       if (!mounted) return;
       showToast(
         context,
         'Import terminé : $sets ${plural(sets, 'support')}'
         '${sources == 0 ? '' : ' et $sources ${plural(sources, 'cours')}'}'
-        '${exams == 0 ? '' : ' et $exams examen${exams > 1 ? 's' : ''}'}.',
+        '${exams == 0 ? '' : ' et $exams examen${exams > 1 ? 's' : ''}'}'
+        '${files == 0 ? '' : ' ($files ${plural(files, 'fichier')} joint${files > 1 ? 's' : ''})'}.',
       );
     } catch (error) {
       if (mounted) await handleAppError(context, app, error);
@@ -674,17 +676,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _importJsonAvecSelecteur() async {
     final picked = await FilePicker.pickFile(
-      dialogTitle: 'Choisir un fichier JSON',
+      dialogTitle: 'Choisir un support ou une sauvegarde',
       type: FileType.custom,
-      allowedExtensions: const ['json'],
+      allowedExtensions: const ['json', 'zip'],
     );
     if (picked == null || !mounted) return;
     final app = context.read<AppState>();
     setState(() => _busyLabel = 'Import du support…');
     try {
       final bytes = await picked.readAsBytes();
-      final text = utf8.decode(bytes, allowMalformed: true);
-      final payload = ImportService.parse(text);
+      final parsed = await ImportService.parseBytes(bytes);
+      final payload = await ImportService.restoreFiles(parsed);
       await app.importPayload(payload);
       if (!mounted) return;
       showToast(

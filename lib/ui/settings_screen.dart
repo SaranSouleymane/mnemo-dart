@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -12,6 +12,7 @@ import '../services/stockage.dart';
 import '../state/app_state.dart';
 import 'error_handling.dart';
 import 'explorateur_screen.dart';
+import 'export_dialogs.dart';
 import 'widgets/common.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -434,10 +435,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
       showToast(context, 'Il n\'y a encore rien à sauvegarder.');
       return;
     }
+    var withFiles = false;
+    final info = await ExportService.sourceFilesInfo(app.sources);
+    if (!context.mounted) return;
+    if (info.count > 0) {
+      final choix = await demanderSauvegardeAvecFichiers(
+        context,
+        count: info.count,
+        bytes: info.bytes,
+      );
+      if (choix == null || !context.mounted) return;
+      withFiles = choix;
+    }
+    if (withFiles) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const AlertDialog(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                ),
+                SizedBox(width: 16),
+                Expanded(child: Text('Préparation des fichiers des cours…')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     try {
-      await ExportService.shareBackup(sources: app.sources, sets: app.sets, exams: app.exams);
+      await ExportService.shareBackup(
+        sources: app.sources,
+        sets: app.sets,
+        exams: app.exams,
+        withFiles: withFiles,
+      );
     } catch (_) {
       if (context.mounted) showToast(context, 'Export impossible.');
+    } finally {
+      if (withFiles && context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
     }
   }
 
@@ -466,20 +509,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final picked = await FilePicker.pickFile(
         dialogTitle: 'Choisir une sauvegarde Mnemo',
         type: FileType.custom,
-        allowedExtensions: const ['json'],
+        allowedExtensions: const ['json', 'zip'],
       );
       if (picked == null || !context.mounted) return;
       bytes = await picked.readAsBytes();
     }
     try {
-      final payload = ImportService.parse(
-        utf8.decode(bytes, allowMalformed: true),
-      );
+      final parsed = await ImportService.parseBytes(bytes);
+      final payload = await ImportService.restoreFiles(parsed);
       await app.importPayload(payload);
       if (!context.mounted) return;
+      final files = parsed.files.length;
       showToast(
         context,
-        'Sauvegarde importée : ${payload.total} élément${payload.total > 1 ? 's' : ''}.',
+        'Sauvegarde importée : ${payload.total} élément${payload.total > 1 ? 's' : ''}'
+        '${files == 0 ? '' : ' avec $files fichier${files > 1 ? 's' : ''} de cours'}.',
       );
     } catch (error) {
       if (context.mounted) await handleAppError(context, app, error);

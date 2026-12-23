@@ -9,6 +9,7 @@ import '../models/common.dart';
 import '../models/planning.dart';
 import '../models/source.dart';
 import '../models/study_set.dart';
+import 'backup_zip.dart';
 import 'file_saver.dart';
 import 'source_file_store.dart';
 
@@ -50,46 +51,139 @@ class ExportService {
     await SharePlus.instance.share(ShareParams(files: [file], text: text));
   }
 
-  static Future<void> shareStudySet(StudySet set, {SourceDoc? source}) async {
+  static Future<void> _sharePath({
+    required String path,
+    required String mimeType,
+    required String text,
+  }) async {
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(path, mimeType: mimeType)], text: text),
+    );
+  }
+
+  static String _safeFileName(String? raw, String fallback) {
+    final clean = (raw ?? '').trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    return clean.isEmpty ? fallback : clean;
+  }
+
+  /// Taille et nombre de fichiers d'origine réellement présents. Sert à
+  /// proposer (ou non) la sauvegarde avec fichiers et à annoncer son poids.
+  static Future<({int count, int bytes})> sourceFilesInfo(List<SourceDoc> sources) {
+    return localSourceFilesSize([for (final source in sources) source.filePath]);
+  }
+
+  static bool canShareSourceFile(SourceDoc source) =>
+      sourceFileExists(source.filePath);
+
+  static Future<void> shareStudySet(
+    StudySet set, {
+    SourceDoc? source,
+    bool withFile = false,
+  }) async {
+    String? embedded;
+    final entries = <String, String>{};
+    if (withFile && source != null && sourceFileExists(source.filePath)) {
+      embedded = _safeFileName(
+        source.fileName,
+        '${_slug(source.title)}.${source.origin}',
+      );
+      entries['fichiers/${source.id}/$embedded'] = source.filePath!;
+    }
     final payload = <String, Object?>{
       'format': 'mnemo.study',
       'version': 1,
       'exportedAt': toIso(DateTime.now()),
-      if (source != null) 'source': _sourcePayload(source),
+      if (source != null) 'source': _sourcePayload(source, embeddedFile: embedded),
       'sets': [set.toMap()],
     };
-    final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)));
+    final manifest = Uint8List.fromList(
+      utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)),
+    );
+    if (entries.isNotEmpty && backupZipSupported) {
+      final zipPath = await buildShareZip(
+        zipName: '${_slug(set.title)}.zip',
+        manifestName: 'cours.json',
+        manifest: manifest,
+        files: entries,
+      );
+      if (zipPath == null) {
+        throw StateError('Impossible de préparer l\'archive du cours.');
+      }
+      await _sharePath(
+        path: zipPath,
+        mimeType: 'application/zip',
+        text: 'Cours Mnemo — ${set.title} (supports + fichier d\'origine)',
+      );
+      return;
+    }
     await _share(
       filename: '${_slug(set.title)}.json',
-      bytes: bytes,
+      bytes: manifest,
       mimeType: 'application/json',
       text: 'Support Mnemo — ${set.title}',
     );
   }
 
   /// Le chemin local du fichier d'origine ne doit pas partir dans un partage
-  /// ni dans une sauvegarde : il n'a de sens que sur cet appareil.
-  static Map<String, Object?> _sourcePayload(SourceDoc source) {
-    return source.toMap()..remove('filePath');
+  /// ni dans une sauvegarde : il n'a de sens que sur cet appareil. Quand le
+  /// fichier est joint à l'archive, seule son existence est signalée, pour
+  /// que l'import sache le rattacher au cours.
+  static Map<String, Object?> _sourcePayload(SourceDoc source, {String? embeddedFile}) {
+    final map = source.toMap()..remove('filePath');
+    if (embeddedFile != null) map['file'] = {'name': embeddedFile};
+    return map;
   }
 
   static Future<void> shareBackup({
     required List<SourceDoc> sources,
     required List<StudySet> sets,
     required List<Exam> exams,
+    bool withFiles = false,
   }) async {
+    final entries = <String, String>{};
+    final sourceMaps = <Map<String, Object?>>[];
+    for (final source in sources) {
+      String? embedded;
+      if (withFiles && sourceFileExists(source.filePath)) {
+        embedded = _safeFileName(
+          source.fileName,
+          '${_slug(source.title)}.${source.origin}',
+        );
+        entries['fichiers/${source.id}/$embedded'] = source.filePath!;
+      }
+      sourceMaps.add(_sourcePayload(source, embeddedFile: embedded));
+    }
     final payload = <String, Object?>{
       'format': 'mnemo.backup',
       'version': 1,
       'exportedAt': toIso(DateTime.now()),
-      'sources': sources.map(_sourcePayload).toList(),
+      'sources': sourceMaps,
       'sets': sets.map((set) => set.toMap()).toList(),
       'exams': exams.map((exam) => exam.toMap()).toList(),
     };
-    final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)));
+    final manifest = Uint8List.fromList(
+      utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)),
+    );
+    if (entries.isNotEmpty && backupZipSupported) {
+      final zipPath = await buildShareZip(
+        zipName: 'mnemo-sauvegarde.zip',
+        manifestName: 'sauvegarde.json',
+        manifest: manifest,
+        files: entries,
+      );
+      if (zipPath == null) {
+        throw StateError('Impossible de préparer l\'archive de sauvegarde.');
+      }
+      await _sharePath(
+        path: zipPath,
+        mimeType: 'application/zip',
+        text: 'Sauvegarde Mnemo (avec les fichiers des cours)',
+      );
+      return;
+    }
     await _share(
       filename: 'mnemo-sauvegarde.json',
-      bytes: bytes,
+      bytes: manifest,
       mimeType: 'application/json',
       text: 'Sauvegarde Mnemo',
     );

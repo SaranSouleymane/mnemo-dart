@@ -2,7 +2,9 @@ import 'package:path/path.dart' as p;
 
 /// Types de fichiers proposés dans l'explorateur.
 const extensionsCours = {'.pdf', '.docx', '.pptx', '.txt'};
-const extensionsJson = {'.json'};
+
+/// Supports JSON et archives (sauvegarde ou cours partagé avec son fichier).
+const extensionsJson = {'.json', '.zip'};
 
 /// Filtres de l'import de cours : (clé, libellé, extensions acceptées).
 const filtresCours = <(String, String, Set<String>)>[
