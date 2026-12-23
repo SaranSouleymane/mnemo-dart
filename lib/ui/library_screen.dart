@@ -1,0 +1,957 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../core/theme.dart';
+import '../models/source.dart';
+import '../models/study_set.dart';
+import '../services/figure_store.dart';
+import '../services/import_service.dart';
+import '../services/source_file_store.dart';
+import '../state/app_state.dart';
+import 'error_handling.dart';
+import 'format.dart';
+import 'set_screen.dart';
+import 'source_detail_screen.dart';
+import 'widgets/common.dart';
+
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key});
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  final TextEditingController _search = TextEditingController();
+  String? _subject;
+  String? _busyLabel;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final query = _search.text.trim().toLowerCase();
+    final subjects = app.subjects;
+
+    var sources = app.sources.where((source) {
+      if (_subject != null && source.subject != _subject) return false;
+      if (query.isEmpty) return true;
+      return source.title.toLowerCase().contains(query) ||
+          source.subject.toLowerCase().contains(query) ||
+          source.text.toLowerCase().contains(query);
+    }).toList();
+
+    final freeSets = app.sets.where((set) {
+      if (set.sourceId != null && app.sourceById(set.sourceId) != null)
+        return false;
+      if (_subject != null && set.subject != _subject) return false;
+      if (query.isEmpty) return true;
+      return set.title.toLowerCase().contains(query) ||
+          set.subject.toLowerCase().contains(query);
+    }).toList();
+
+    return SafeArea(
+      bottom: false,
+      child: Stack(
+        children: [
+          ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cours',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.displaySmall?.copyWith(fontSize: 32),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Ta bibliothèque de révision',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: MnemoColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _openAddSheet,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Ajouter'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Rechercher un cours ou un support',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: () => setState(_search.clear),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                ),
+              ),
+              if (subjects.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      _SubjectChip(
+                        label: 'Toutes',
+                        selected: _subject == null,
+                        onTap: () => setState(() => _subject = null),
+                      ),
+                      for (final subject in subjects)
+                        _SubjectChip(
+                          label: subject,
+                          selected: _subject == subject,
+                          onTap: () => setState(
+                            () =>
+                                _subject = _subject == subject ? null : subject,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+              if (app.sources.isEmpty && freeSets.isEmpty)
+                EmptyState(
+                  icon: Icons.library_books_outlined,
+                  title: 'Ta bibliothèque est vide',
+                  message:
+                      'Importe un PDF, un Word, un PowerPoint ou colle un cours. '
+                      'Mnemo s\'occupe ensuite de créer tes supports.',
+                  action: FilledButton(
+                    onPressed: _openAddSheet,
+                    child: const Text('Ajouter un premier cours'),
+                  ),
+                )
+              else ...[
+                if (app.sources.isNotEmpty) ...[
+                  SectionHeader(
+                    title: 'Mes cours',
+                    subtitle: sources.isEmpty
+                        ? 'Aucun cours ne correspond à la recherche'
+                        : '${sources.length} cours',
+                  ),
+                  if (sources.isEmpty)
+                    AppCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Text(
+                        'Essaie un autre mot-clé ou retire le filtre de matière.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    )
+                  else
+                    for (final source in sources) ...[
+                      _SourceCard(
+                        source: source,
+                        setCount: app.setsForSource(source.id).length,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                SourceDetailScreen(sourceId: source.id),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                ],
+                if (freeSets.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const SectionHeader(
+                    title: 'Supports libres',
+                    subtitle: 'Créés sans cours source ou importés',
+                  ),
+                  for (final set in freeSets) ...[
+                    _FreeSetCard(
+                      set: set,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SetScreen(setId: set.id),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ],
+            ],
+          ),
+          if (_busyLabel != null) _BusyOverlay(label: _busyLabel!),
+        ],
+      ),
+    );
+  }
+
+  void _openAddSheet() {
+    ouvrirFeuille<void>(
+      context: context,
+      showDragHandle: true,
+      // ⚠️ Sur un petit écran (ou clavier ouvert), les trois options ne tiennent
+      // pas : sans défilement la feuille déborde. On la rend donc glissable.
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Ajouter un cours',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Le texte reste sur ton appareil. Seuls les extraits nécessaires sont envoyés à l\'IA.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(height: 1.45),
+              ),
+              const SizedBox(height: 18),
+              _AddOption(
+                icon: Icons.upload_file_outlined,
+                title: 'Importer un fichier',
+                subtitle: 'PDF, Word, PowerPoint ou TXT',
+                onTap: () {
+                  Navigator.pop(context);
+                  _importFile();
+                },
+              ),
+              const SizedBox(height: 10),
+              _AddOption(
+                icon: Icons.keyboard_alt_outlined,
+                title: 'Coller un texte',
+                subtitle: 'Un cours tapé ou copié depuis n\'importe où',
+                onTap: () {
+                  Navigator.pop(context);
+                  _addText();
+                },
+              ),
+              const SizedBox(height: 10),
+              _AddOption(
+                icon: Icons.inventory_2_outlined,
+                title: 'Importer un support JSON',
+                subtitle: 'QCM, flashcards ou sauvegarde partagée',
+                onTap: () {
+                  Navigator.pop(context);
+                  _importJson();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _importFile() async {
+    final picked = await FilePicker.pickFile(
+      dialogTitle: 'Choisir un cours',
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'docx', 'pptx', 'txt'],
+    );
+    if (picked == null || !mounted) return;
+    final app = context.read<AppState>();
+    final ext = _extensionOf(picked.name);
+    final defaultTitle = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+
+    if (!sourceFileStorageSupported) {
+      await _importFileOnline(app, picked, ext);
+      return;
+    }
+
+    final info = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _SourceInfoDialog(
+        defaultTitle: defaultTitle.isEmpty ? 'Cours importé' : defaultTitle,
+        note: ext == 'txt'
+            ? null
+            : 'Le fichier est copié dans l\'application, sans connexion. '
+                  'Son texte sera extrait une seule fois, à la première génération '
+                  'de support (connexion nécessaire).',
+      ),
+    );
+    if (info == null || !mounted) return;
+
+    setState(() => _busyLabel = 'Copie du fichier…');
+    try {
+      final chemin = picked.path;
+      final sourceId = const Uuid().v4();
+      Uint8List? contenu;
+      var text = '';
+      if (ext == 'txt') {
+        contenu = await picked.readAsBytes();
+        text = utf8.decode(contenu, allowMalformed: true).trim();
+        if (text.length > 500000) text = text.substring(0, 500000);
+      }
+      final filePath = await saveSourceFile(
+        sourceId: sourceId,
+        fileName: picked.name,
+        sourcePath: chemin,
+        bytes: contenu,
+      );
+      if (filePath == null) {
+        if (mounted)
+          showToast(
+            context,
+            'Impossible de copier ce fichier dans l\'application.',
+          );
+        return;
+      }
+      final now = DateTime.now();
+      final source = SourceDoc(
+        id: sourceId,
+        title: info.$1,
+        subject: info.$2,
+        text: text,
+        origin: ext,
+        fileName: picked.name,
+        filePath: filePath,
+        partsKind: ext == 'txt' ? 'part' : '',
+        createdAt: now,
+        updatedAt: now,
+      );
+      await app.addSource(source);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SourceDetailScreen(sourceId: source.id),
+        ),
+      );
+    } catch (error) {
+      if (mounted) await handleAppError(context, app, error);
+    } finally {
+      if (mounted) setState(() => _busyLabel = null);
+    }
+  }
+
+  /// Version web : pas de dossier privé ni de copie possible, donc on garde
+  /// l'ancien import immédiat via le serveur.
+  Future<void> _importFileOnline(
+    AppState app,
+    PlatformFile picked,
+    String ext,
+  ) async {
+    final api = app.api;
+    if (api == null) {
+      showToast(context, 'Session expirée. Reconnecte-toi.');
+      await app.lock();
+      return;
+    }
+    setState(() => _busyLabel = 'Extraction du texte et des schémas…');
+    try {
+      final chemin = picked.path;
+      final contenu = chemin == null ? await picked.readAsBytes() : null;
+      final result = chemin != null
+          ? await api.extractPath(picked.name, chemin)
+          : await api.extract(picked.name, contenu!);
+      if (!mounted) return;
+      final sourceId = const Uuid().v4();
+      final figures = <FigureRef>[];
+      for (final figure in result.figures) {
+        final path = await saveFigure(
+          sourceId: sourceId,
+          page: figure.page,
+          bytes: figure.bytes,
+        );
+        if (path != null) {
+          figures.add(
+            FigureRef(page: figure.page, caption: figure.caption, path: path),
+          );
+        }
+      }
+      if (!mounted) return;
+      final defaultTitle = picked.name
+          .replaceAll(RegExp(r'\.[^.]+$'), '')
+          .trim();
+      final info = await showDialog<(String, String)>(
+        context: context,
+        builder: (_) => _SourceInfoDialog(
+          defaultTitle: defaultTitle.isEmpty ? 'Cours importé' : defaultTitle,
+        ),
+      );
+      if (info == null || !mounted) return;
+      final now = DateTime.now();
+      final parts = [
+        for (final part in result.usableParts)
+          SourcePart(index: part.index, label: part.label, text: part.text),
+      ];
+      await app.saveParts(sourceId, parts);
+      final source = SourceDoc(
+        id: sourceId,
+        title: info.$1,
+        subject: info.$2,
+        text: result.text,
+        origin: ext,
+        fileName: picked.name,
+        figures: figures,
+        partsKind: result.kind,
+        partsTotal: parts.length,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await app.addSource(source);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SourceDetailScreen(sourceId: source.id),
+        ),
+      );
+    } catch (error) {
+      if (mounted) await handleAppError(context, app, error);
+    } finally {
+      if (mounted) setState(() => _busyLabel = null);
+    }
+  }
+
+  String _extensionOf(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot == -1) return 'txt';
+    return name.substring(dot + 1).toLowerCase();
+  }
+
+  Future<void> _addText() async {
+    final draft = await ouvrirFeuille<(String, String, String)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _TextSourceSheet(),
+    );
+    if (draft == null || !mounted) return;
+    final app = context.read<AppState>();
+    final now = DateTime.now();
+    final source = SourceDoc(
+      id: const Uuid().v4(),
+      title: draft.$1,
+      subject: draft.$2,
+      text: draft.$3,
+      origin: 'saisie',
+      createdAt: now,
+      updatedAt: now,
+    );
+    await app.addSource(source);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SourceDetailScreen(sourceId: source.id),
+      ),
+    );
+  }
+
+  Future<void> _importJson() async {
+    final picked = await FilePicker.pickFile(
+      dialogTitle: 'Choisir un fichier JSON',
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (picked == null || !mounted) return;
+    final app = context.read<AppState>();
+    setState(() => _busyLabel = 'Import du support…');
+    try {
+      final bytes = await picked.readAsBytes();
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final payload = ImportService.parse(text);
+      await app.importPayload(payload);
+      if (!mounted) return;
+      showToast(
+        context,
+        'Import terminé : ${payload.sets.length} support${payload.sets.length > 1 ? 's' : ''}'
+        '${payload.sources.isEmpty ? '' : ' et ${payload.sources.length} cours'}.',
+      );
+    } catch (error) {
+      if (mounted) await handleAppError(context, app, error);
+    } finally {
+      if (mounted) setState(() => _busyLabel = null);
+    }
+  }
+}
+
+class _BusyOverlay extends StatelessWidget {
+  const _BusyOverlay({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: MnemoColors.text.withValues(alpha: 0.18),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            decoration: BoxDecoration(
+              color: MnemoColors.surface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                ),
+                const SizedBox(height: 14),
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectChip extends StatelessWidget {
+  const _SubjectChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+        showCheckmark: false,
+      ),
+    );
+  }
+}
+
+class _SourceCard extends StatelessWidget {
+  const _SourceCard({
+    required this.source,
+    required this.setCount,
+    required this.onTap,
+  });
+
+  final SourceDoc source;
+  final int setCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: MnemoColors.primarySoft,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(_icon, color: MnemoColors.primary, size: 21),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  source.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Flexible(child: Pill(label: source.subject)),
+                    const SizedBox(width: 8),
+                    Text(
+                      setCount == 0
+                          ? 'Aucun support'
+                          : '$setCount support${setCount > 1 ? 's' : ''}',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                shortDate(source.updatedAt),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(fontSize: 10.5),
+              ),
+              const SizedBox(height: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: MnemoColors.textMuted,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData get _icon => switch (source.origin) {
+    'pdf' => Icons.picture_as_pdf_outlined,
+    'docx' => Icons.article_outlined,
+    'pptx' => Icons.slideshow_outlined,
+    'saisie' => Icons.edit_note_rounded,
+    _ => Icons.description_outlined,
+  };
+}
+
+class _FreeSetCard extends StatelessWidget {
+  const _FreeSetCard({required this.set, required this.onTap});
+
+  final StudySet set;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = switch (set.kind) {
+      StudyKind.flashcards => '${set.cards.length} cartes',
+      StudyKind.quiz => '${set.questions.length} questions',
+      StudyKind.exercises => '${set.exercises.length} exercices',
+      _ => 'Support de révision',
+    };
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: MnemoColors.sandSoft,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(
+              kindIcon(set.kind),
+              color: MnemoColors.sandIcon,
+              size: 21,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  set.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Flexible(child: Pill(label: set.subject)),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${kindLabel(set.kind)} · $count',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: MnemoColors.textMuted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddOption extends StatelessWidget {
+  const _AddOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: MnemoColors.primarySoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 20, color: MnemoColors.primary),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: MnemoColors.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceInfoDialog extends StatefulWidget {
+  const _SourceInfoDialog({required this.defaultTitle, this.note});
+
+  final String defaultTitle;
+  final String? note;
+
+  @override
+  State<_SourceInfoDialog> createState() => _SourceInfoDialogState();
+}
+
+class _SourceInfoDialogState extends State<_SourceInfoDialog> {
+  late final TextEditingController _title = TextEditingController(
+    text: widget.defaultTitle,
+  );
+  final TextEditingController _subject = TextEditingController(text: 'Général');
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _subject.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nommer ce cours'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Titre'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _subject,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Matière'),
+          ),
+          if (widget.note != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              widget.note!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _title.text.trim();
+            if (title.isEmpty) return;
+            final subject = _subject.text.trim();
+            Navigator.pop(context, (
+              title,
+              subject.isEmpty ? 'Général' : subject,
+            ));
+          },
+          child: const Text('Continuer'),
+        ),
+      ],
+    );
+  }
+}
+
+class _TextSourceSheet extends StatefulWidget {
+  const _TextSourceSheet();
+
+  @override
+  State<_TextSourceSheet> createState() => _TextSourceSheetState();
+}
+
+class _TextSourceSheetState extends State<_TextSourceSheet> {
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _subject = TextEditingController(text: 'Général');
+  final TextEditingController _text = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _subject.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Coller un cours',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Idéal pour un cours copié depuis un document ou tes notes.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _title,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Titre du cours'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _subject,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Matière'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _text,
+              minLines: 6,
+              maxLines: 12,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Contenu du cours',
+                alignLabelWithHint: true,
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              InlineError(message: _error!),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _submit,
+                child: const Text('Enregistrer le cours'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _submit() {
+    final title = _title.text.trim();
+    final text = _text.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'Donne un titre à ce cours.');
+      return;
+    }
+    if (text.length < 40) {
+      setState(
+        () => _error =
+            'Le texte est trop court pour créer un support de qualité.',
+      );
+      return;
+    }
+    final subject = _subject.text.trim();
+    Navigator.pop(context, (
+      title,
+      subject.isEmpty ? 'Général' : subject,
+      text,
+    ));
+  }
+}

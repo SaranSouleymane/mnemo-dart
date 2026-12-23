@@ -1,0 +1,544 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/theme.dart';
+
+/// Vrai sur les bureaux Flutter (Windows/macOS/Linux) : la mise en page
+/// adopte alors les codes desktop (barre latérale, dialogues, densité).
+bool estBureau(BuildContext context) =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS);
+
+/// Feuille contextuelle sur mobile, boîte de dialogue centrée sur bureau.
+Future<T?> ouvrirFeuille<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = true,
+  bool showDragHandle = true,
+  Color? backgroundColor,
+  double largeurMax = 560,
+}) {
+  if (estBureau(context)) {
+    return showDialog<T>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: backgroundColor ?? MnemoColors.surface,
+        insetPadding: const EdgeInsets.all(40),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: MnemoColors.border),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: largeurMax, maxHeight: 680),
+          child: SingleChildScrollView(child: Builder(builder: builder)),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    showDragHandle: showDragHandle,
+    backgroundColor: backgroundColor,
+    builder: builder,
+  );
+}
+
+/// Petite marque Mnemo : un carré arrondi et un « m » dessiné au texte.
+/// simple à rendre net sur toutes les densités d'écran, sans image externe.
+class MnemoMark extends StatelessWidget {
+  const MnemoMark({super.key, this.size = 44, this.light = false});
+
+  final double size;
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    final background = light ? palette.surface : palette.brandStart;
+    final foreground = light ? palette.brandStart : palette.onBrand;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: Text(
+        'm',
+        style: TextStyle(
+          color: foreground,
+          fontSize: size * 0.62,
+          fontWeight: FontWeight.w700,
+          height: 1,
+          letterSpacing: -1,
+        ),
+      ),
+    );
+  }
+}
+
+class AppCard extends StatelessWidget {
+  const AppCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+    this.color,
+    this.radius = 22,
+    this.onTap,
+    this.borderColor,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? color;
+  final double radius;
+  final VoidCallback? onTap;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    final decoration = BoxDecoration(
+      color: color ?? palette.surface,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: borderColor ?? palette.border),
+    );
+    if (onTap == null) {
+      return Container(padding: padding, decoration: decoration, child: child);
+    }
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(radius),
+        child: Ink(padding: padding, decoration: decoration, child: child),
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.action,
+    this.onAction,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                if (subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (action != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(action!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class Pill extends StatelessWidget {
+  const Pill({
+    super.key,
+    required this.label,
+    this.background,
+    this.foreground,
+    this.icon,
+  });
+
+  final String label;
+  final Color? background;
+  final Color? foreground;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    final color = foreground ?? palette.textMuted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background ?? palette.background,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.icon,
+    this.accent,
+  });
+
+  final String value;
+  final String label;
+  final IconData icon;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final accentColor = accent ?? MnemoColors.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: MnemoColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: MnemoColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: accentColor),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontSize: 20),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: MnemoColors.primarySoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: MnemoColors.primary, size: 26),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.5),
+            ),
+            if (action != null) ...[const SizedBox(height: 20), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AiDisclaimer extends StatelessWidget {
+  const AiDisclaimer({super.key, this.note});
+
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.auto_awesome_outlined, size: 16, color: palette.textMuted),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              note == null
+                  ? 'Contenu généré par IA à partir de ton cours. Garde ton cours comme référence et vérifie les points importants.'
+                  : '$note Contenu généré par IA : garde ton cours comme référence et vérifie les points importants.',
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.45,
+                color: palette.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DemoBanner extends StatelessWidget {
+  const DemoBanner({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 16,
+        vertical: compact ? 8 : 12,
+      ),
+      decoration: BoxDecoration(
+        color: palette.sandSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.sand.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.science_outlined, size: 18, color: palette.sandIcon),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Mode démonstration : le serveur utilise des contenus d\'exemple, sans IA.',
+              style: TextStyle(
+                fontSize: compact ? 12 : 12.5,
+                height: 1.4,
+                color: palette.sandInk,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ProgressRing extends StatelessWidget {
+  const ProgressRing({
+    super.key,
+    required this.value,
+    required this.size,
+    required this.center,
+    this.trackColor = Colors.white24,
+    this.color,
+    this.stroke = 7,
+  });
+
+  final double value;
+  final double size;
+  final Widget center;
+  final Color trackColor;
+  final Color? color;
+  final double stroke;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _RingPainter(
+          value: value.clamp(0, 1),
+          track: trackColor,
+          color: color ?? palette.sand,
+          stroke: stroke,
+        ),
+        child: Center(child: center),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({
+    required this.value,
+    required this.track,
+    required this.color,
+    required this.stroke,
+  });
+
+  final double value;
+  final Color track;
+  final Color color;
+  final double stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = (math.min(size.width, size.height) - stroke) / 2;
+    final trackPaint = Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    final valuePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, trackPaint);
+    if (value > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        math.pi * 2 * value,
+        false,
+        valuePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.color != color ||
+      oldDelegate.track != track;
+}
+
+/// Message d'erreur doux, réutilisé par tous les écrans.
+class InlineError extends StatelessWidget {
+  const InlineError({super.key, required this.message, this.onClose});
+
+  final String message;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = paletteOf(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.dangerSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.danger.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded, size: 18, color: palette.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: palette.danger,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ),
+          if (onClose != null)
+            InkWell(
+              onTap: onClose,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: EdgeInsets.all(2),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: palette.danger,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+void showToast(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}

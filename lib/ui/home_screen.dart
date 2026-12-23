@@ -1,0 +1,833 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api_client.dart';
+import '../core/theme.dart';
+import '../models/common.dart';
+import '../models/planning.dart';
+import '../models/study_set.dart';
+import '../state/app_state.dart';
+import 'format.dart';
+import 'set_screen.dart';
+import 'settings_screen.dart';
+import 'source_detail_screen.dart';
+import 'widgets/common.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({
+    super.key,
+    required this.onOpenLibrary,
+    required this.onOpenReview,
+    required this.onOpenCalendar,
+  });
+
+  final VoidCallback onOpenLibrary;
+  final VoidCallback onOpenReview;
+  final VoidCallback onOpenCalendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final now = DateTime.now();
+    final tasks = app.todayTasks;
+    final due = app.dueCount;
+    final exam = app.nextExam;
+    return SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
+        color: MnemoColors.primary,
+        onRefresh: () async {
+          await app.refreshHealth();
+          await app.refreshQuota();
+          await app.refreshData();
+        },
+        child: estBureau(context)
+            ? _vueBureau(context, app, now, due, exam, tasks)
+            : _vueMobile(context, app, now, due, exam, tasks),
+      ),
+    );
+  }
+
+  ListView _vueMobile(
+    BuildContext context,
+    AppState app,
+    DateTime now,
+    int due,
+    Exam? exam,
+    List<PlanTask> tasks,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        Row(
+          children: [
+            const MnemoMark(size: 36),
+            const SizedBox(width: 10),
+            Text(
+              'mnemo',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 21,
+                letterSpacing: -0.7,
+              ),
+            ),
+            const Spacer(),
+            if (app.quota != null) ...[
+              _QuotaChip(quota: app.quota!),
+              const SizedBox(width: 8),
+            ],
+            _RoundIconButton(
+              icon: Icons.settings_outlined,
+              tooltip: 'Réglages',
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+            ),
+          ],
+        ),
+        const SizedBox(height: 26),
+        _salutation(context, now),
+        const SizedBox(height: 20),
+        if (app.health?.demo == true) ...[
+          const DemoBanner(),
+          const SizedBox(height: 16),
+        ],
+        _hero(context, app, now, due),
+        const SizedBox(height: 14),
+        _stats(app),
+        if (exam != null) ...[
+          const SizedBox(height: 18),
+          _ExamBanner(exam: exam, onTap: onOpenCalendar),
+        ],
+        const SizedBox(height: 28),
+        ..._taches(context, app, tasks, now),
+        if (app.recentSets.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          ..._reprendre(context, app),
+        ],
+        if (app.sets.isEmpty) ...[
+          const SizedBox(height: 22),
+          _commence(context),
+        ],
+      ],
+    );
+  }
+
+  ListView _vueBureau(
+    BuildContext context,
+    AppState app,
+    DateTime now,
+    int due,
+    Exam? exam,
+    List<PlanTask> tasks,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(32, 20, 32, 40),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        Row(
+          children: [
+            Text(
+              'Aujourd\'hui',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const Spacer(),
+            if (app.quota != null) _QuotaChip(quota: app.quota!),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _salutation(context, now),
+                  const SizedBox(height: 20),
+                  if (app.health?.demo == true) ...[
+                    const DemoBanner(),
+                    const SizedBox(height: 16),
+                  ],
+                  _hero(context, app, now, due),
+                ],
+              ),
+            ),
+            const SizedBox(width: 24),
+            Expanded(
+              flex: 2,
+              child: Column(
+                children: [
+                  _stats(app, empile: true),
+                  if (exam != null) ...[
+                    const SizedBox(height: 14),
+                    _ExamBanner(exam: exam, onTap: onOpenCalendar),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 28),
+        ..._taches(context, app, tasks, now),
+        if (app.recentSets.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          ..._reprendre(context, app),
+        ],
+        if (app.sets.isEmpty) ...[
+          const SizedBox(height: 22),
+          _commence(context),
+        ],
+      ],
+    );
+  }
+
+  Widget _salutation(BuildContext context, DateTime now) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${greeting(now)},',
+          style: Theme.of(
+            context,
+          ).textTheme.displaySmall?.copyWith(fontSize: 32),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          capitalize(longDate(now)),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _hero(BuildContext context, AppState app, DateTime now, int due) {
+    return _DueHero(
+      due: due,
+      goal: app.settings.dailyGoal,
+      reviewedToday: app.reviewedToday,
+      minutes: app.minutesForDay(now),
+      hasContent: app.totalCards > 0 || app.sets.isNotEmpty,
+      onReview: onOpenReview,
+      onLibrary: onOpenLibrary,
+    );
+  }
+
+  Widget _stats(AppState app, {bool empile = false}) {
+    final serie = StatTile(
+      value: '${app.streak} j',
+      label: 'Série en cours',
+      icon: Icons.local_fire_department_outlined,
+      accent: MnemoColors.sand,
+    );
+    final reussite = StatTile(
+      value: app.retention7Days == 0
+          ? '—'
+          : '${(app.retention7Days * 100).round()} %',
+      label: 'Réussite 7 jours',
+      icon: Icons.insights_rounded,
+      accent: MnemoColors.info,
+    );
+    final acquises = StatTile(
+      value: '${app.masteredCards}',
+      label: 'Cartes acquises',
+      icon: Icons.verified_outlined,
+      accent: MnemoColors.success,
+    );
+    if (empile) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          serie,
+          const SizedBox(height: 10),
+          reussite,
+          const SizedBox(height: 10),
+          acquises,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: serie),
+        const SizedBox(width: 10),
+        Expanded(child: reussite),
+        const SizedBox(width: 10),
+        Expanded(child: acquises),
+      ],
+    );
+  }
+
+  List<Widget> _taches(
+    BuildContext context,
+    AppState app,
+    List<PlanTask> tasks,
+    DateTime now,
+  ) {
+    final restantes = tasks.where((task) => !task.done).length;
+    return [
+      SectionHeader(
+        title: 'Aujourd\'hui',
+        subtitle: tasks.isEmpty
+            ? 'Aucune étape planifiée'
+            : '$restantes étape${restantes > 1 ? 's' : ''} · ${app.minutesForDay(now)} min',
+      ),
+      if (tasks.isEmpty)
+        AppCard(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Icon(Icons.wb_sunny_outlined, size: 20, color: MnemoColors.sand),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Rien de planifié pour l\'instant. Ajoute un cours ou un examen '
+                  'et Mnemo construira ton programme.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(height: 1.5),
+                ),
+              ),
+            ],
+          ),
+        )
+      else
+        AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              for (var index = 0; index < tasks.length; index++) ...[
+                _TaskRow(
+                  task: tasks[index],
+                  onToggle: () => app.toggleTask(tasks[index].id),
+                  onOpen: tasks[index].sourceId != null
+                      ? () => _openSource(context, tasks[index].sourceId!)
+                      : tasks[index].setId == null
+                      ? null
+                      : () => _openSet(context, app, tasks[index].setId!),
+                ),
+                if (index != tasks.length - 1)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 56, right: 16),
+                    child: Divider(),
+                  ),
+              ],
+            ],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _reprendre(BuildContext context, AppState app) {
+    return [
+      SectionHeader(
+        title: 'Reprendre',
+        action: 'Tout voir',
+        onAction: onOpenReview,
+      ),
+      SizedBox(
+        height: 160,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: app.recentSets.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final set = app.recentSets[index];
+            return _RecentCard(
+              set: set,
+              onTap: () => _openSet(context, app, set.id),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  Widget _commence(BuildContext context) {
+    return AppCard(
+      color: MnemoColors.primarySoft,
+      borderColor: MnemoColors.primarySoft,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.auto_awesome_outlined,
+            color: MnemoColors.primary,
+            size: 24,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Commence par un cours',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Importe un PDF ou colle ton cours : Mnemo en tire des fiches, '
+            'flashcards et QCM prêts à réviser.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton(
+            onPressed: onOpenLibrary,
+            child: const Text('Ajouter un cours'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openSet(BuildContext context, AppState app, String setId) {
+    final matches = app.sets.where((set) => set.id == setId);
+    if (matches.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SetScreen(setId: matches.first.id)),
+    );
+  }
+
+  void _openSource(BuildContext context, String sourceId) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SourceDetailScreen(sourceId: sourceId)),
+    );
+  }
+}
+
+class _RoundIconButton extends StatelessWidget {
+  const _RoundIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: MnemoColors.surface,
+      shape: CircleBorder(side: BorderSide(color: MnemoColors.border)),
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: tooltip,
+        icon: Icon(icon, size: 20, color: MnemoColors.textMuted),
+      ),
+    );
+  }
+}
+
+class _QuotaChip extends StatelessWidget {
+  const _QuotaChip({required this.quota});
+
+  final QuotaInfo quota;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = quota.remaining <= 5;
+    final color = low ? MnemoColors.danger : MnemoColors.textMuted;
+    return Tooltip(
+      message:
+          '${quota.used} génération${quota.used > 1 ? 's' : ''} utilisée${quota.used > 1 ? 's' : ''} '
+          'sur ${quota.limit} (24 h glissantes)',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: low ? MnemoColors.dangerSoft : MnemoColors.background,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: low
+                ? MnemoColors.danger.withValues(alpha: 0.3)
+                : MnemoColors.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bolt_outlined, size: 13, color: color),
+            const SizedBox(width: 3),
+            Text(
+              '${quota.remaining}/${quota.limit}',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DueHero extends StatelessWidget {
+  const _DueHero({
+    required this.due,
+    required this.goal,
+    required this.reviewedToday,
+    required this.minutes,
+    required this.hasContent,
+    required this.onReview,
+    required this.onLibrary,
+  });
+
+  final int due;
+  final int goal;
+  final int reviewedToday;
+  final int minutes;
+  final bool hasContent;
+  final VoidCallback onReview;
+  final VoidCallback onLibrary;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = goal == 0 ? 0.0 : reviewedToday / goal;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 22, 18, 22),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -34,
+            top: -46,
+            child: Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      due > 0 ? 'À REVOIR' : 'PROGRAMME',
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1.6,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white.withValues(alpha: 0.68),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      due > 0 ? '$due' : 'À jour',
+                      style: TextStyle(
+                        fontSize: due > 0 ? 44 : 34,
+                        height: 1.05,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -1.4,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      due > 0
+                          ? 'carte${due > 1 ? 's' : ''} prête${due > 1 ? 's' : ''} à réviser'
+                          : hasContent
+                          ? 'Rien n\'est dû pour le moment'
+                          : 'Crée ton premier support',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    if (minutes > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '≈ $minutes min prévues',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: due > 0
+                          ? onReview
+                          : (hasContent ? onReview : onLibrary),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: MnemoColors.brandStart,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                      ),
+                      child: Text(
+                        due > 0
+                            ? 'Réviser maintenant'
+                            : (hasContent
+                                  ? 'Voir mes supports'
+                                  : 'Ajouter un cours'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              ProgressRing(
+                value: progress,
+                size: 84,
+                stroke: 7,
+                center: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$reviewedToday',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                      ),
+                    ),
+                    Text(
+                      '/ $goal',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExamBanner extends StatelessWidget {
+  const _ExamBanner({required this.exam, required this.onTap});
+
+  final Exam exam;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = daysBetween(DateTime.now(), exam.date);
+    final label = switch (days) {
+      0 => 'Examen aujourd\'hui',
+      1 => 'Examen demain',
+      _ => 'Examen dans $days jours',
+    };
+    return AppCard(
+      color: MnemoColors.sandSoft,
+      borderColor: MnemoColors.sand.withValues(alpha: 0.55),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: MnemoColors.sand.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.event_outlined,
+              size: 20,
+              color: MnemoColors.sandIcon,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: MnemoColors.sandIcon,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${exam.title} · ${shortDate(exam.date)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: MnemoColors.sandIcon),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task, required this.onToggle, this.onOpen});
+
+  final PlanTask task;
+  final VoidCallback onToggle;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = task.done;
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: onToggle,
+              tooltip: done ? 'Marquer à faire' : 'Marquer terminé',
+              icon: Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: done ? MnemoColors.success : MnemoColors.textMuted,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: done ? MnemoColors.textMuted : MnemoColors.text,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${task.subject}${task.minutes > 0 ? ' · ${task.minutes} min' : ''}',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                  ),
+                ],
+              ),
+            ),
+            if (onOpen != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: MnemoColors.textMuted,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentCard extends StatelessWidget {
+  const _RecentCard({required this.set, required this.onTap});
+
+  final StudySet set;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = switch (set.kind) {
+      StudyKind.flashcards =>
+        '${set.cards.length} cartes · ${set.dueCardsAtNow} à revoir',
+      StudyKind.quiz => '${set.questions.length} questions',
+      StudyKind.exercises => '${set.exercises.length} exercices',
+      _ => 'Support de révision',
+    };
+    return SizedBox(
+      width: 220,
+      child: AppCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: MnemoColors.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    kindIcon(set.kind),
+                    size: 17,
+                    color: MnemoColors.primary,
+                  ),
+                ),
+                const Spacer(),
+                Pill(label: kindLabel(set.kind)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              set.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              set.subject,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              meta,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
