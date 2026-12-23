@@ -274,8 +274,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(height: 10),
               _AddOption(
                 icon: Icons.inventory_2_outlined,
-                title: 'Importer un support JSON',
-                subtitle: 'QCM, flashcards ou sauvegarde partagée',
+                title: 'Importer un support ou une sauvegarde',
+                subtitle: 'QCM, flashcards, sauvegarde ou archive ZIP',
                 onTap: () {
                   Navigator.pop(context);
                   _importJson();
