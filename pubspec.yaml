@@ -1,7 +1,7 @@
 name: mnemo_app
 description: "Mnemo — réviser autrement : cours, fiches, flashcards et QCM générés par IA."
 publish_to: 'none'
-version: 1.7.0+9
+version: 1.8.0+10
 
 environment:
   sdk: ^3.11.5
@@ -33,6 +33,9 @@ dependencies:
   # Lecture des documents d'origine
   flutter_pdfview: ^1.4.5
   pdfrx: ^2.4.7
+  pdfium_dart: 0.2.5
+  ffi: ^2.2.0
+  image: 4.10.2
   webview_flutter: ^4.13.1
   archive: 4.0.9
   xml: ^6.6.1

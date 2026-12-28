@@ -7,6 +7,8 @@ import '../models/source.dart';
 import '../models/study_set.dart';
 import '../services/chunked_generation.dart';
 import '../services/generation_parser.dart';
+import '../services/local_extraction.dart';
+import '../services/source_file_store.dart';
 import '../services/source_scope.dart';
 import '../state/app_state.dart';
 import 'format.dart';
@@ -95,13 +97,32 @@ class _CreateScreenState extends State<CreateScreen> {
       _partsSourceId = null;
     });
     try {
-      final parts = await app.loadParts(source.id);
-      if (!mounted || _sourceId != source.id) return;
+      var current = source;
+      var parts = await app.loadParts(current.id);
+      if (extractionLocaleSupported &&
+          SourceScope.needsRebuild(current, parts) &&
+          sourceFileExists(current.filePath)) {
+        try {
+          final prepared = await app.prepareSource(current);
+          current = prepared.source;
+          parts = await app.loadParts(current.id);
+        } on ApiException catch (error) {
+          if (error.isAuthError) {
+            if (!mounted) return;
+            Navigator.maybeOf(context, rootNavigator: true)?.popUntil((route) => route.isFirst);
+            await app.lock();
+            return;
+          }
+        } catch (_) {
+          // Fichier d'origine illisible : on garde le cache existant.
+        }
+      }
+      if (!mounted || _sourceId != current.id) return;
       setState(() {
         _loadingPartsFor = null;
-        _partsSourceId = source.id;
+        _partsSourceId = current.id;
         _parts = parts;
-        _selection = _selectionOf(source);
+        _selection = _selectionOf(current);
       });
     } catch (_) {
       if (!mounted) return;
@@ -423,7 +444,7 @@ class _CreateScreenState extends State<CreateScreen> {
                 const SizedBox(height: 10),
                 Text(
                   needsPreparation
-                      ? 'Une connexion est nécessaire pour extraire le texte une seule fois. '
+                      ? 'Le texte sera extrait sur ton appareil, sans envoyer le fichier. '
                           'Ensuite, tout reste sur ton appareil.'
                       : _generating
                           ? (_progress != null
@@ -808,7 +829,8 @@ class _PreparationNote extends StatelessWidget {
           Expanded(
             child: Text(
               'Le fichier est enregistré sur ton appareil. Son texte sera extrait '
-              'une seule fois, avec une connexion, puis réutilisé pour toutes les générations.',
+              'une seule fois sur ton appareil, sans envoyer le fichier, puis réutilisé '
+              'pour toutes les générations.',
               style: TextStyle(
                 fontSize: 12,
                 height: 1.45,
@@ -839,7 +861,7 @@ class _ScopeLoading extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            'Chargement des parties extraites…',
+            'Préparation des parties du cours…',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

@@ -12,6 +12,20 @@ class SourceScope {
 
   static bool isLarge(int partsCount) => partsCount > largeDocument;
 
+  static const Set<String> _libellesAnciens = {'Document entier', 'Document'};
+
+  /// Cache écrit par une ancienne version : un seul bloc au lieu des pages.
+  static bool isLegacy(List<SourcePart> parts) =>
+      parts.length == 1 && _libellesAnciens.contains(parts.first.label);
+
+  /// Un cours déjà préparé dont le cache est absent ou trop grossier doit
+  /// être réextrait (localement) depuis son fichier d'origine pour obtenir
+  /// une entrée par page.
+  static bool needsRebuild(SourceDoc source, List<SourcePart> parts) {
+    if (source.needsPreparation) return false;
+    return parts.isEmpty || isLegacy(parts);
+  }
+
   /// `null` = tout le cours. Une sélection qui couvre toutes les parties est
   /// ramenée à `null` pour rester simple.
   static Set<int>? normalized(List<SourcePart> parts, Set<int>? selection) {

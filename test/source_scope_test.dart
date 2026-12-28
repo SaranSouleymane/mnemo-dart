@@ -54,4 +54,37 @@ void main() {
     expect(SourceScope.isLarge(30), isFalse);
     expect(SourceScope.isLarge(31), isTrue);
   });
+
+  test('un cache d\'ancienne version est repéré pour être reconstruit', () {
+    const legacy = [
+      SourcePart(index: 1, label: 'Document entier', text: 'Cours complet.'),
+    ];
+    final now = DateTime(2026, 12, 28);
+    final prepared = SourceDoc(
+      id: 'source-1',
+      title: 'Cours',
+      subject: 'Biologie',
+      text: 'Cours complet.',
+      origin: 'pdf',
+      createdAt: now,
+      updatedAt: now,
+      filePath: 'cours.pdf',
+    );
+    expect(SourceScope.isLegacy(legacy), isTrue);
+    expect(SourceScope.isLegacy(_parts), isFalse);
+    expect(SourceScope.needsRebuild(prepared, legacy), isTrue);
+    expect(SourceScope.needsRebuild(prepared, const []), isTrue);
+    expect(SourceScope.needsRebuild(prepared, _parts), isFalse);
+
+    final notPrepared = SourceDoc(
+      id: 'source-2',
+      title: 'Cours',
+      subject: 'Biologie',
+      text: '',
+      origin: 'pdf',
+      createdAt: now,
+      updatedAt: now,
+    );
+    expect(SourceScope.needsRebuild(notPrepared, const []), isFalse);
+  });
 }

@@ -326,8 +326,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         note: ext == 'txt'
             ? null
             : 'Le fichier est copié dans l\'application, sans connexion. '
-                  'Son texte sera extrait une seule fois, à la première génération '
-                  'de support (connexion nécessaire).',
+                  'Son texte sera extrait une seule fois sur ton appareil, à la '
+                  'première génération de support.',
       ),
     );
     if (info == null || !mounted) return;
@@ -377,8 +377,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           note: _extensionOf(fichier.nom) == 'txt'
               ? null
               : 'Le fichier est copié dans l\'application, sans connexion. '
-                    'Son texte sera extrait une seule fois, à la première génération '
-                    'de support (connexion nécessaire).',
+                    'Son texte sera extrait une seule fois sur ton appareil, à la '
+                    'première génération de support.',
         ),
       );
       if (info == null || !mounted) return;

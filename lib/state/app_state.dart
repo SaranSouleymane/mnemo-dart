@@ -17,6 +17,7 @@ import '../models/study_log.dart';
 import '../models/study_set.dart';
 import '../services/figure_store.dart';
 import '../services/import_service.dart';
+import '../services/local_extraction.dart';
 import '../services/notifications.dart';
 import '../services/planner.dart';
 import '../services/source_file_store.dart';
@@ -528,17 +529,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Extrait une seule fois le fichier d'un cours et met en cache son texte
-  /// page par page. Les générations suivantes réutilisent ce cache : aucune
-  /// page déjà extraite n'est renvoyée au serveur.
+  /// page par page. L'extraction se fait sur l'appareil (sur le web, le
+  /// serveur reste en repli) : le fichier n'est jamais envoyé, et les
+  /// générations suivantes réutilisent le cache sans rien réextraire.
   Future<PreparedSource> prepareSource(SourceDoc source) async {
-    final api = _api;
-    if (api == null) {
-      throw ApiException(
-        0,
-        'HORS_LIGNE',
-        'Connexion requise pour préparer le cours. Ton fichier reste sur l\'appareil.',
-      );
-    }
     final path = source.filePath;
     if (path == null || !sourceFileExists(path)) {
       throw ApiException(
@@ -548,7 +542,24 @@ class AppState extends ChangeNotifier {
       );
     }
     final filename = source.fileName ?? '${source.title}.${source.origin}';
-    final result = await api.extractPath(filename, path);
+    final ExtractResult result;
+    if (extractionLocaleSupported) {
+      result = await extraireLocalement(
+        path: path,
+        filename: filename,
+        origin: source.origin,
+      );
+    } else {
+      final api = _api;
+      if (api == null) {
+        throw ApiException(
+          0,
+          'HORS_LIGNE',
+          'Connexion requise pour préparer le cours. Ton fichier reste sur l\'appareil.',
+        );
+      }
+      result = await api.extractPath(filename, path);
+    }
 
     await deleteFigures(source.id);
     final figures = <FigureRef>[];
