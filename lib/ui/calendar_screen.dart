@@ -6,8 +6,8 @@ import '../models/common.dart';
 import '../models/planning.dart';
 import '../state/app_state.dart';
 import 'exam_form_screen.dart';
+import 'exam_planning_screen.dart';
 import 'format.dart';
-import 'reader/source_reader_screen.dart';
 import 'set_screen.dart';
 import 'settings_screen.dart';
 import 'source_detail_screen.dart';
@@ -159,7 +159,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ExamSessionCard(
                 exam: item.exam,
                 session: item.session,
-                onOpenCourse: _openReader,
+                onOpenCourse: _openSource,
               ),
               const SizedBox(height: 10),
             ],
@@ -211,6 +211,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 orphan: exam.planifie
                     ? exam.courseIds.isEmpty
                     : !app.courseSubjects.contains(exam.subject),
+                onDetails: () => _openDetails(exam),
                 onEdit: () => _editExam(exam),
                 onDelete: () => _deleteExam(app, exam),
               ),
@@ -264,7 +265,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
   List<Widget> _buildWeeks(AppState app) {
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final leading = DateTime(_month.year, _month.month, 1).weekday - 1;
-    final todayKey = dayKey(DateTime.now());
     final cells = <Widget>[];
     for (var i = 0; i < leading; i++) {
       cells.add(const Expanded(child: SizedBox(height: 46)));
@@ -276,20 +276,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       );
       final hasExam = app.exams.any((exam) => isSameDay(exam.date, date));
       final sessions = app.sessionsDuJour(date);
-      Color? sessionColor;
-      if (sessions.isNotEmpty) {
-        final anyLate = sessions.any(
-          (item) =>
-              item.session.date.compareTo(todayKey) < 0 &&
-              !item.session.estTerminee,
-        );
-        final allDone = sessions.every((item) => item.session.estTerminee);
-        sessionColor = anyLate
-            ? MnemoColors.danger
-            : allDone
-                ? MnemoColors.success
-                : MnemoColors.primary;
-      }
+      final sessionColor = sessions.isEmpty ? null : MnemoColors.sand;
       cells.add(Expanded(child: _DayCell(
         day: day,
         date: date,
@@ -358,9 +345,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  void _openReader(String sourceId) {
+  void _openDetails(Exam exam) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SourceReaderScreen(sourceId: sourceId)),
+      MaterialPageRoute(builder: (_) => ExamPlanningScreen(exam: exam)),
     );
   }
 
@@ -560,12 +547,14 @@ class _ExamCard extends StatelessWidget {
   const _ExamCard({
     required this.exam,
     required this.orphan,
+    required this.onDetails,
     required this.onEdit,
     required this.onDelete,
   });
 
   final Exam exam;
   final bool orphan;
+  final VoidCallback onDetails;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -648,10 +637,12 @@ class _ExamCard extends StatelessWidget {
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert_rounded, size: 20, color: MnemoColors.textMuted),
             onSelected: (value) {
+              if (value == 'details') onDetails();
               if (value == 'edit') onEdit();
               if (value == 'delete') onDelete();
             },
             itemBuilder: (context) => const [
+              PopupMenuItem(value: 'details', child: Text('Voir les détails')),
               PopupMenuItem(value: 'edit', child: Text('Modifier')),
               PopupMenuItem(value: 'delete', child: Text('Supprimer')),
             ],

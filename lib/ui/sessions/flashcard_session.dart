@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +7,7 @@ import '../../core/theme.dart';
 import '../../models/card_ref.dart';
 import '../../models/session_progress.dart';
 import '../../models/study_set.dart';
+import '../../services/minuteur_etude.dart';
 import '../../services/session_resume.dart';
 import '../../services/srs.dart';
 import '../../state/app_state.dart';
@@ -41,6 +44,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   bool _busy = false;
   bool _finished = false;
   bool _loaded = false;
+  MinuteurEtude? _minuteur;
 
   @override
   void didChangeDependencies() {
@@ -80,6 +84,22 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     if (_queue.isEmpty || _position >= _queue.length) {
       _finished = true;
     }
+    final sourceId = set.sourceId;
+    if (!_finished && sourceId != null && app.sourceById(sourceId) != null) {
+      _minuteur = MinuteurEtude(app, sourceId)..demarrer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _arreterMinuteur();
+    super.dispose();
+  }
+
+  void _arreterMinuteur() {
+    final minuteur = _minuteur;
+    _minuteur = null;
+    if (minuteur != null) unawaited(minuteur.arreter());
   }
 
   @override
@@ -358,6 +378,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       }
     });
     if (_finished) {
+      _arreterMinuteur();
       await app.clearProgress(widget.setId);
       await app.finishReviewSession(subject: ref.set.subject);
     } else {

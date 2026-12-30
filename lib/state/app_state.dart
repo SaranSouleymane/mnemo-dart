@@ -150,7 +150,7 @@ class AppState extends ChangeNotifier {
     final legacy = exams.where((exam) => !exam.planifie).toList();
     if (legacy.isEmpty) return;
     final today = dateOnly(DateTime.now());
-    final part = (settings.dailyMinutes / legacy.length).round().clamp(15, 120);
+    final part = (settings.dailyMinutes / legacy.length).round().clamp(15, 240);
     final durees = dureesEstimees;
     final migrated = <Exam>[];
     for (final exam in exams) {
@@ -524,40 +524,45 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  /// Enregistre l'avancement de lecture d'un cours (0 à 1). Retourne vrai
-  /// une seule fois, au moment où le cours franchit 80 % : l'écran de
-  /// lecture propose alors QCM ou exercices.
-  Future<bool> enregistrerLecture(
-    String sourceId,
-    double fraction, {
-    int? page,
-  }) async {
-    final clamped = fraction.clamp(0.0, 1.0).toDouble();
+  /// Ajoute du temps d'étude (minutes) au cours et recalcule sa progression :
+  /// fraction = temps cumulé / durée estimée du cours. La fraction ne
+  /// redescend jamais (les anciennes progressions par pages sont gardées).
+  /// Retourne vrai une seule fois, au franchissement de 80 %.
+  Future<bool> ajouterTempsEtude(String sourceId, double minutes) async {
+    if (minutes <= 0) return false;
+    final source = sourceById(sourceId);
+    if (source == null) return false;
+    final duree = ExamScheduler.estimerDureeMinutes(source).toDouble();
     final existing = readingFor(sourceId);
     final avant = existing?.fraction ?? 0.0;
-    if (clamped < avant) return false;
-    final memePage = page == null || page == existing?.lastPage;
-    if (clamped - avant < 0.005 && memePage) return false;
+    final total = (existing?.minutes ?? 0) + minutes;
+    final calculee = (total / duree).clamp(0.0, 1.0).toDouble();
+    final fraction = calculee > avant ? calculee : avant;
     final updated = ReadingProgress(
       sourceId: sourceId,
-      fraction: clamped,
-      lastPage: page ?? existing?.lastPage ?? 0,
+      fraction: fraction,
+      minutes: total,
+      lastPage: existing?.lastPage ?? 0,
       prompted: existing?.prompted ?? false,
       updatedAt: DateTime.now(),
     );
-    await _db.put(_db.readingProgress, sourceId, updated.toMap());
-    readingProgress = [
-      updated,
-      ...readingProgress.where((item) => item.sourceId != sourceId),
-    ];
-    if (clamped >= ReadingProgress.seuil) {
-      await _appliquerLectureAuxExamens(sourceId, clamped);
-    }
-    notifyListeners();
+    await _sauverLecture(updated);
     final avantTermine = avant >= ReadingProgress.seuil;
     return !avantTermine &&
-        clamped >= ReadingProgress.seuil &&
+        fraction >= ReadingProgress.seuil &&
         !(existing?.prompted ?? false);
+  }
+
+  Future<void> _sauverLecture(ReadingProgress updated) async {
+    await _db.put(_db.readingProgress, updated.sourceId, updated.toMap());
+    readingProgress = [
+      updated,
+      ...readingProgress.where((item) => item.sourceId != updated.sourceId),
+    ];
+    if (updated.fraction >= ReadingProgress.seuil) {
+      await _appliquerLectureAuxExamens(updated.sourceId, updated.fraction);
+    }
+    notifyListeners();
   }
 
   Future<void> marquerLectureProposee(String sourceId) async {
@@ -575,8 +580,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> marquerCoursLu(String sourceId) =>
-      enregistrerLecture(sourceId, 1.0);
+  Future<bool> marquerCoursLu(String sourceId) async {
+    final source = sourceById(sourceId);
+    if (source == null) return false;
+    final existing = readingFor(sourceId);
+    final avant = existing?.fraction ?? 0.0;
+    if (avant >= 0.99) return false;
+    final duree = ExamScheduler.estimerDureeMinutes(source).toDouble();
+    final total = existing?.minutes ?? 0;
+    final updated = ReadingProgress(
+      sourceId: sourceId,
+      fraction: 1.0,
+      minutes: total < duree ? duree : total,
+      lastPage: existing?.lastPage ?? 0,
+      prompted: existing?.prompted ?? false,
+      updatedAt: DateTime.now(),
+    );
+    await _sauverLecture(updated);
+    return !(existing?.prompted ?? false);
+  }
 
   Future<void> _appliquerLectureAuxExamens(
     String courseId,

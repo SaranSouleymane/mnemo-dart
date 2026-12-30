@@ -8,7 +8,6 @@ import '../models/planning.dart';
 import '../models/study_set.dart';
 import '../state/app_state.dart';
 import 'format.dart';
-import 'reader/source_reader_screen.dart';
 import 'set_screen.dart';
 import 'settings_screen.dart';
 import 'source_detail_screen.dart';
@@ -309,7 +308,7 @@ class HomeScreen extends StatelessWidget {
           ExamSessionCard(
             exam: item.exam,
             session: item.session,
-            onOpenCourse: (sourceId) => _openReader(context, sourceId),
+            onOpenCourse: (sourceId) => _openSource(context, sourceId),
           ),
           const SizedBox(height: 10),
         ],
@@ -414,12 +413,6 @@ class HomeScreen extends StatelessWidget {
   void _openSource(BuildContext context, String sourceId) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SourceDetailScreen(sourceId: sourceId)),
-    );
-  }
-
-  void _openReader(BuildContext context, String sourceId) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SourceReaderScreen(sourceId: sourceId)),
     );
   }
 }

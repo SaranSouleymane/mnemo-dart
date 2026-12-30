@@ -1,18 +1,16 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
-import '../../models/reading_progress.dart';
 import '../../models/source.dart';
-import '../../models/study_set.dart';
 import '../../services/document_parser.dart';
+import '../../services/minuteur_etude.dart';
 import '../../services/source_file_store.dart';
 import '../../state/app_state.dart';
-import '../create_screen.dart';
-import '../sessions/exercise_session.dart';
-import '../sessions/session_launcher.dart';
+import '../lecture_prompt.dart';
 import '../widgets/common.dart';
 import 'office_reader.dart';
 import 'pdf_reader.dart';
@@ -29,25 +27,33 @@ class SourceReaderScreen extends StatefulWidget {
 class _SourceReaderScreenState extends State<SourceReaderScreen> {
   Future<ParsedDocument>? _document;
   bool _fromFile = false;
-  bool _promptEnCours = false;
+  bool _minuteurDemarre = false;
+  MinuteurEtude? _minuteur;
 
-  /// Enregistre l'avancement de lecture sans saturer la base : seuls les
-  /// paliers utiles (2 %, seuil de 80 %, fin de lecture) sont écrits.
-  Future<void> _signaler(double fraction, {int? page}) async {
-    if (!mounted) return;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_minuteurDemarre) return;
+    _minuteurDemarre = true;
     final app = context.read<AppState>();
-    final actuel = app.readingFor(widget.sourceId)?.fraction ?? 0.0;
-    final borne = fraction.clamp(0.0, 1.0).toDouble();
-    if (borne <= actuel + 0.005) return;
-    final franchitSeuil =
-        actuel < ReadingProgress.seuil && borne >= ReadingProgress.seuil;
-    if (borne - actuel < 0.02 && !franchitSeuil && borne < 1.0) return;
-    final aProposer = await app.enregistrerLecture(
-      widget.sourceId,
-      borne,
-      page: page,
-    );
-    if (aProposer) await _proposerSuite();
+    _minuteur = MinuteurEtude(app, widget.sourceId, onSeuil: _surSeuil)
+      ..demarrer();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) verifierPropositionLecture(context, widget.sourceId);
+    });
+  }
+
+  @override
+  void dispose() {
+    final minuteur = _minuteur;
+    _minuteur = null;
+    if (minuteur != null) unawaited(minuteur.arreter());
+    super.dispose();
+  }
+
+  void _surSeuil() {
+    if (!mounted) return;
+    unawaited(_proposerSuite());
   }
 
   Future<void> _marquerLu() async {
@@ -66,116 +72,9 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     }
   }
 
-  /// Proposé une seule fois, au franchissement de 80 % de lecture : QCM ou
-  /// exercices déjà générés pour ce cours, sinon génération d'un QCM.
   Future<void> _proposerSuite() async {
-    if (_promptEnCours || !mounted) return;
-    final app = context.read<AppState>();
-    final source = app.sourceById(widget.sourceId);
-    if (source == null) return;
-    _promptEnCours = true;
-    await app.marquerLectureProposee(widget.sourceId);
-    if (!mounted) {
-      _promptEnCours = false;
-      return;
-    }
-    final sets = app.setsForSource(widget.sourceId);
-    final quiz = sets
-        .where((set) => set.kind == StudyKind.quiz && set.questions.isNotEmpty)
-        .toList();
-    final exercices = sets
-        .where(
-          (set) =>
-              set.kind == StudyKind.exercises && set.exercises.isNotEmpty,
-        )
-        .toList();
-    final pourcent = ((app.readingFor(widget.sourceId)?.fraction ?? 0) * 100)
-        .round()
-        .clamp(80, 100);
-    final choix = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Cours lu à $pourcent %'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Tu as bien avancé sur « ${source.title} ». Comment veux-tu '
-              'vérifier que c\'est acquis ?',
-              style: const TextStyle(height: 1.5),
-            ),
-            const SizedBox(height: 16),
-            if (quiz.isNotEmpty) ...[
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'quiz'),
-                icon: const Icon(Icons.quiz_rounded, size: 18),
-                label: const Text('Faire un QCM'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (exercices.isNotEmpty) ...[
-              if (quiz.isEmpty)
-                FilledButton.icon(
-                  onPressed: () => Navigator.pop(dialogContext, 'exercices'),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Faire des exercices'),
-                )
-              else
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.pop(dialogContext, 'exercices'),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Faire des exercices'),
-                ),
-              const SizedBox(height: 8),
-            ],
-            if (quiz.isEmpty)
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'generer'),
-                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                label: const Text('Générer un QCM'),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'generer'),
-                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                label: const Text('Générer un autre QCM'),
-              ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Plus tard'),
-            ),
-          ],
-        ),
-      ),
-    );
-    _promptEnCours = false;
-    if (choix == null || !mounted) return;
-    switch (choix) {
-      case 'quiz':
-        if (quiz.isNotEmpty) await openQuizSession(context, quiz.first);
-        break;
-      case 'exercices':
-        if (exercices.isNotEmpty) {
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ExerciseSessionScreen(setId: exercices.first.id),
-            ),
-          );
-        }
-        break;
-      case 'generer':
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => CreateScreen(
-              initialSource: source,
-              initialKind: StudyKind.quiz,
-            ),
-          ),
-        );
-        break;
-    }
+    if (!mounted) return;
+    await proposerSuiteApresLecture(context, widget.sourceId);
   }
 
   @override
@@ -189,16 +88,7 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     }
     final hasFile = sourceFileExists(source.filePath);
     if (source.origin == 'pdf' && hasFile) {
-      return _scaffold(
-        source,
-        LocalPdfView(
-          path: source.filePath!,
-          onProgress: (page, pages) {
-            if (pages <= 0) return;
-            _signaler(page / pages, page: page);
-          },
-        ),
-      );
+      return _scaffold(source, LocalPdfView(path: source.filePath!));
     }
     if (officeReaderSupported && hasFile && (source.origin == 'docx' || source.origin == 'pptx')) {
       return _scaffold(source, _OfficeFileView(source: source));
@@ -217,20 +107,9 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
               ? null
               : 'Le fichier d\'origine n\'est plus disponible : voici le texte extrait du cours.';
           if (document.isPresentation) {
-            return _SlideDeckView(
-              slides: document.slides!,
-              notice: notice,
-              onProgress: (index, total) {
-                if (total <= 0) return;
-                _signaler((index + 1) / total);
-              },
-            );
+            return _SlideDeckView(slides: document.slides!, notice: notice);
           }
-          return _TextDocumentView(
-            document: document,
-            notice: notice,
-            onProgress: (fraction) => _signaler(fraction),
-          );
+          return _TextDocumentView(document: document, notice: notice);
         },
       ),
     );
@@ -353,11 +232,10 @@ class _OfficeFileViewState extends State<_OfficeFileView> {
 }
 
 class _TextDocumentView extends StatefulWidget {
-  const _TextDocumentView({required this.document, this.notice, this.onProgress});
+  const _TextDocumentView({required this.document, this.notice});
 
   final ParsedDocument document;
   final String? notice;
-  final ValueChanged<double>? onProgress;
 
   @override
   State<_TextDocumentView> createState() => _TextDocumentViewState();
@@ -372,64 +250,46 @@ class _TextDocumentViewState extends State<_TextDocumentView> {
     super.dispose();
   }
 
-  bool _onScroll(ScrollNotification notification) {
-    final callbacks = widget.onProgress;
-    if (callbacks == null) return false;
-    if (notification.depth != 0) return false;
-    final metrics = notification.metrics;
-    if (metrics.maxScrollExtent <= 0) {
-      callbacks(1);
-      return false;
-    }
-    callbacks(
-      (metrics.pixels / metrics.maxScrollExtent).clamp(0.0, 1.0),
-    );
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final document = widget.document;
     final notice = widget.notice;
-    return NotificationListener<ScrollNotification>(
-      onNotification: _onScroll,
-      child: ListView(
-        controller: _controller,
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        children: [
-          if (notice != null) _Notice(text: notice),
-          for (final block in document.blocks) _BlockView(block: block),
-          if (document.images.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            Text(
-              'IMAGES DU DOCUMENT',
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 1.3,
-                fontWeight: FontWeight.w700,
-                color: MnemoColors.textMuted,
-              ),
+    return ListView(
+      controller: _controller,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      children: [
+        if (notice != null) _Notice(text: notice),
+        for (final block in document.blocks) _BlockView(block: block),
+        if (document.images.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          Text(
+            'IMAGES DU DOCUMENT',
+            style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: 1.3,
+              fontWeight: FontWeight.w700,
+              color: MnemoColors.textMuted,
             ),
-            const SizedBox(height: 10),
-            for (final image in document.images)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: ColoredBox(
-                    color: MnemoColors.surface,
-                    child: Image.memory(
-                      image,
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      cacheWidth: 900,
-                    ),
+          ),
+          const SizedBox(height: 10),
+          for (final image in document.images)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: ColoredBox(
+                  color: MnemoColors.surface,
+                  child: Image.memory(
+                    image,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    cacheWidth: 900,
                   ),
                 ),
               ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -509,11 +369,10 @@ class _BlockView extends StatelessWidget {
 }
 
 class _SlideDeckView extends StatefulWidget {
-  const _SlideDeckView({required this.slides, this.notice, this.onProgress});
+  const _SlideDeckView({required this.slides, this.notice});
 
   final List<SlidePage> slides;
   final String? notice;
-  final void Function(int index, int total)? onProgress;
 
   @override
   State<_SlideDeckView> createState() => _SlideDeckViewState();
@@ -554,7 +413,6 @@ class _SlideDeckViewState extends State<_SlideDeckView> {
             itemCount: widget.slides.length,
             onPageChanged: (index) {
               setState(() => _index = index);
-              widget.onProgress?.call(index, widget.slides.length);
             },
             itemBuilder: (context, index) => _SlideCard(
               slide: widget.slides[index],

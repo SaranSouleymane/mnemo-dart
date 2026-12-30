@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
 import '../../models/study_set.dart';
+import '../../services/minuteur_etude.dart';
 import '../../state/app_state.dart';
 import '../format.dart';
 import '../widgets/common.dart';
@@ -25,6 +28,7 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
   bool _revealed = false;
   bool _finished = false;
   bool _loaded = false;
+  MinuteurEtude? _minuteur;
 
   @override
   void didChangeDependencies() {
@@ -37,8 +41,25 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
       _finished = true;
       return;
     }
-    _exercises = sets.first.exercises;
+    final set = sets.first;
+    _exercises = set.exercises;
     if (_exercises.isEmpty) _finished = true;
+    final sourceId = set.sourceId;
+    if (!_finished && sourceId != null && app.sourceById(sourceId) != null) {
+      _minuteur = MinuteurEtude(app, sourceId)..demarrer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _arreterMinuteur();
+    super.dispose();
+  }
+
+  void _arreterMinuteur() {
+    final minuteur = _minuteur;
+    _minuteur = null;
+    if (minuteur != null) unawaited(minuteur.arreter());
   }
 
   @override
@@ -194,6 +215,7 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
         _known = nextKnown;
         _finished = true;
       });
+      _arreterMinuteur();
       return;
     }
     setState(() {

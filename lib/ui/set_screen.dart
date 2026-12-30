@@ -1,34 +1,98 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../models/study_set.dart';
 import '../services/export_service.dart';
+import '../services/minuteur_etude.dart';
 import '../services/session_resume.dart';
 import '../state/app_state.dart';
 import 'export_dialogs.dart';
 import 'format.dart';
+import 'lecture_prompt.dart';
 import 'sessions/exercise_session.dart';
 import 'sessions/session_launcher.dart';
 import 'source_detail_screen.dart';
 import 'widgets/common.dart';
 import 'widgets/set_content.dart';
 
-class SetScreen extends StatelessWidget {
+class SetScreen extends StatefulWidget {
   const SetScreen({super.key, required this.setId});
 
   final String setId;
 
   @override
+  State<SetScreen> createState() => _SetScreenState();
+}
+
+class _SetScreenState extends State<SetScreen> {
+  bool _initialise = false;
+  MinuteurEtude? _minuteur;
+
+  StudySet? _set(AppState app) {
+    for (final set in app.sets) {
+      if (set.id == widget.setId) return set;
+    }
+    return null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialise) return;
+    _initialise = true;
+    final app = context.read<AppState>();
+    final set = _set(app);
+    final sourceId = set?.sourceId;
+    if (set == null || sourceId == null) return;
+    if (set.kind == StudyKind.summary || set.kind == StudyKind.fiche) {
+      // Seule la lecture d'un résumé ou d'une fiche compte ici : les sessions
+      // cartes, QCM et exercices ont leur propre minuteur.
+      _minuteur = MinuteurEtude(app, sourceId, onSeuil: _surSeuil)..demarrer();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_verifierProposition());
+    });
+  }
+
+  @override
+  void dispose() {
+    final minuteur = _minuteur;
+    _minuteur = null;
+    if (minuteur != null) unawaited(minuteur.arreter());
+    super.dispose();
+  }
+
+  void _surSeuil() {
+    if (!mounted) return;
+    unawaited(_proposerSuite());
+  }
+
+  Future<void> _proposerSuite() async {
+    if (!mounted) return;
+    final sourceId = _set(context.read<AppState>())?.sourceId;
+    if (sourceId == null) return;
+    await proposerSuiteApresLecture(context, sourceId);
+  }
+
+  Future<void> _verifierProposition() async {
+    if (!mounted) return;
+    final sourceId = _set(context.read<AppState>())?.sourceId;
+    if (sourceId == null) return;
+    await verifierPropositionLecture(context, sourceId);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final matches = app.sets.where((set) => set.id == setId);
-    if (matches.isEmpty) {
+    final set = _set(app);
+    if (set == null) {
       return const Scaffold(
         body: Center(child: Text('Ce support n\'existe plus.')),
       );
     }
-    final set = matches.first;
     final source = app.sourceById(set.sourceId);
 
     return Scaffold(
@@ -163,7 +227,7 @@ class SetScreen extends StatelessWidget {
             const SizedBox(height: 16),
           ],
           if (set.kind == StudyKind.flashcards) _FlashcardProgress(set: set),
-          _SetActions(set: set),
+          _SetActions(set: set, onRetour: _verifierProposition),
           if (source != null) ...[
             const SizedBox(height: 12),
             AppCard(
@@ -318,9 +382,10 @@ class _FlashcardProgress extends StatelessWidget {
 }
 
 class _SetActions extends StatelessWidget {
-  const _SetActions({required this.set});
+  const _SetActions({required this.set, this.onRetour});
 
   final StudySet set;
+  final VoidCallback? onRetour;
 
   @override
   Widget build(BuildContext context) {
@@ -340,8 +405,10 @@ class _SetActions extends StatelessWidget {
         children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: () =>
-                  openFlashcardsSession(context, set, allCards: due == 0),
+              onPressed: () async {
+                await openFlashcardsSession(context, set, allCards: due == 0);
+                onRetour?.call();
+              },
               icon: const Icon(Icons.play_arrow_rounded, size: 20),
               label: Text(
                 flashResume
@@ -355,8 +422,10 @@ class _SetActions extends StatelessWidget {
           if (due > 0 && due < set.cards.length) ...[
             const SizedBox(width: 10),
             OutlinedButton(
-              onPressed: () =>
-                  openFlashcardsSession(context, set, allCards: true),
+              onPressed: () async {
+                await openFlashcardsSession(context, set, allCards: true);
+                onRetour?.call();
+              },
               style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
               child: const Icon(Icons.all_inclusive_rounded, size: 20),
             ),
@@ -366,7 +435,10 @@ class _SetActions extends StatelessWidget {
       StudyKind.quiz => SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
-          onPressed: () => openQuizSession(context, set),
+          onPressed: () async {
+            await openQuizSession(context, set);
+            onRetour?.call();
+          },
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text(
             quizResume
@@ -378,11 +450,14 @@ class _SetActions extends StatelessWidget {
       StudyKind.exercises => SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ExerciseSessionScreen(setId: set.id),
-            ),
-          ),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ExerciseSessionScreen(setId: set.id),
+              ),
+            );
+            onRetour?.call();
+          },
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text('Faire les ${set.exercises.length} exercices'),
         ),

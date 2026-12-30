@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
 import '../../models/session_progress.dart';
 import '../../models/study_set.dart';
+import '../../services/minuteur_etude.dart';
 import '../../services/session_resume.dart';
 import '../../state/app_state.dart';
 import '../format.dart';
@@ -29,6 +32,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
   bool _leaving = false;
   int _score = 0;
   AppState? _app;
+  MinuteurEtude? _minuteur;
 
   @override
   void didChangeDependencies() {
@@ -42,7 +46,8 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       _finished = true;
       return;
     }
-    _questions = sets.first.questions;
+    final set = sets.first;
+    _questions = set.questions;
     if (_questions.isEmpty) {
       _finished = true;
       return;
@@ -55,6 +60,22 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       _selected.addAll(state.selected);
       _validated = state.validated;
     }
+    final sourceId = set.sourceId;
+    if (sourceId != null && app.sourceById(sourceId) != null) {
+      _minuteur = MinuteurEtude(app, sourceId)..demarrer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _arreterMinuteur();
+    super.dispose();
+  }
+
+  void _arreterMinuteur() {
+    final minuteur = _minuteur;
+    _minuteur = null;
+    if (minuteur != null) unawaited(minuteur.arreter());
   }
 
   @override
@@ -276,6 +297,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       await app.clearProgress(widget.setId);
       if (!mounted) return;
       setState(() => _finished = true);
+      _arreterMinuteur();
       return;
     }
     setState(() {
@@ -294,6 +316,12 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       _score = 0;
       _finished = false;
     });
+    final app = _app ?? context.read<AppState>();
+    final sets = app.sets.where((set) => set.id == widget.setId);
+    final sourceId = sets.isEmpty ? null : sets.first.sourceId;
+    if (sourceId != null && app.sourceById(sourceId) != null) {
+      _minuteur = MinuteurEtude(app, sourceId)..demarrer();
+    }
   }
 
   Future<void> _saveProgress() async {

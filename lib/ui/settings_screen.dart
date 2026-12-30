@@ -272,7 +272,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: _minutes.toDouble(),
                     min: 15,
                     max: 240,
-                    divisions: 15,
+                    divisions: 45,
                     label: '$_minutes',
                     onChanged: (value) => setState(() => _minutes = value.round()),
                     onChangeEnd: (value) => app.updateDailyMinutes(value.round()),
