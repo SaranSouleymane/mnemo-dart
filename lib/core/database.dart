@@ -21,6 +21,9 @@ class AppDatabase {
   final StoreRef<String, Map<String, Object?>> sourceParts = StoreRef(
     'source_parts',
   );
+  final StoreRef<String, Map<String, Object?>> readingProgress = StoreRef(
+    'reading_progress',
+  );
 
   bool get isOpen => _database != null;
 
@@ -93,7 +96,16 @@ class AppDatabase {
   }
 
   Future<void> clearAll() async {
-    for (final store in [sources, sets, tasks, exams, logs, sessions, sourceParts]) {
+    for (final store in [
+      sources,
+      sets,
+      tasks,
+      exams,
+      logs,
+      sessions,
+      sourceParts,
+      readingProgress,
+    ]) {
       await store.delete(_database!);
     }
   }

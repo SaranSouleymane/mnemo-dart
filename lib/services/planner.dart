@@ -7,16 +7,17 @@ import '../models/planning.dart';
 import '../models/settings.dart';
 import '../models/source.dart';
 import '../models/study_set.dart';
+import 'exam_scheduler.dart';
 
-/// Génère un planning simple, sans IA et sans coût :
+/// Génère le planning quotidien, sans IA et sans coût :
 /// - une tâche par matière et par jour s'il y a des cartes à revoir ;
-/// - jusqu'à 6 sessions de cours réparties avant chaque examen ;
 /// - une tâche le jour de l'examen ;
-/// - une session d'étude des autres cours sur le temps restant.
+/// - une session d'étude des cours hors plannings d'examen sur le temps
+///   restant de l'objectif quotidien.
 ///
-/// Les sessions d'examen visent un vrai cours de la matière : l'utilisateur
-/// ne peut programmer un examen que sur une matière déjà présente dans ses
-/// cours, et le planning suit ce cours jusqu'au jour J.
+/// Les sessions de révision des examens sont générées à part par
+/// [ExamScheduler] et réservent chaque jour leur temps d'étude
+/// (`Exam.dailyMinutes`) avant que les autres cours ne soient programmés.
 class PlanGenerator {
   static const Uuid _uuid = Uuid();
   static const int _minSessionMinutes = 15;
@@ -51,76 +52,72 @@ class PlanGenerator {
       });
     }
 
+    // Le temps d'étude des plannings d'examen est réservé avant les autres
+    // cours : le reste de l'objectif quotidien programme les cours libres.
+    for (var offset = 0; offset < settings.planDays; offset++) {
+      final day = addDays(today, offset);
+      final reserve = ExamScheduler.minutesReservees(exams, day);
+      if (reserve > 0) used[day] = (used[day] ?? 0) + reserve;
+    }
+
+    for (final exam in exams) {
+      final examDay = dateOnly(exam.date);
+      if (examDay.isBefore(today)) continue;
+      final daysLeft = daysBetween(today, examDay);
+      if (daysLeft > settings.planDays) continue;
+      final subject =
+          exam.subject.trim().isEmpty ? exam.subject : exam.subject.trim();
+      tasks.add(PlanTask(
+        id: _uuid.v4(),
+        date: examDay,
+        title: 'Examen : ${exam.title}',
+        kind: 'exam',
+        subject: subject,
+        minutes: 0,
+        examId: exam.id,
+      ));
+    }
+
+    final plannedCourseIds = <String>{};
+    for (final exam in exams) {
+      if (exam.planifie) {
+        if (!dateOnly(exam.date).isBefore(today)) {
+          plannedCourseIds.addAll(exam.courseIds);
+        }
+      } else {
+        for (final source in sources) {
+          if (source.subject.trim() == exam.subject.trim()) {
+            plannedCourseIds.add(source.id);
+          }
+        }
+      }
+    }
+
     final coursesBySubject = <String, List<SourceDoc>>{};
     for (final source in sources) {
+      if (plannedCourseIds.contains(source.id)) continue;
       final subject = source.subject.trim();
       if (subject.isEmpty) continue;
       coursesBySubject.putIfAbsent(subject, () => <SourceDoc>[]).add(source);
     }
     for (final courses in coursesBySubject.values) {
-      courses.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    }
-
-    final upcoming = exams
-        .where((exam) => !dateOnly(exam.date).isBefore(today))
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
-
-    for (final exam in upcoming) {
-      final daysLeft = daysBetween(today, exam.date);
-      if (daysLeft > settings.planDays) continue;
-
-      final subject = exam.subject.trim().isEmpty ? exam.subject : exam.subject.trim();
-      final courses = coursesBySubject[subject] ?? const <SourceDoc>[];
-
-      if (daysLeft == 0) {
-        tasks.add(PlanTask(
-          id: _uuid.v4(),
-          date: today,
-          title: 'Examen : ${exam.title}',
-          kind: 'exam',
-          subject: subject,
-          minutes: 0,
-          examId: exam.id,
-        ));
-        continue;
-      }
-
-      final sessions = math.min(daysLeft, 6);
-      final requested = upcoming.length <= 1
-          ? 40
-          : (settings.dailyMinutes / upcoming.length).round().clamp(20, 40);
-      for (var index = 0; index < sessions; index++) {
-        final offset = (index * daysLeft / sessions).floor().clamp(0, daysLeft - 1);
-        final day = addDays(today, offset);
-        final minutes = _fitMinutes(used, day, requested, settings.dailyMinutes);
-        if (minutes == 0) continue;
-        final course = courses.isEmpty ? null : courses[index % courses.length];
-        final isLast = index == sessions - 1;
-        tasks.add(PlanTask(
-          id: _uuid.v4(),
-          date: day,
-          title: isLast
-              ? 'Dernier passage : ${exam.title}'
-              : course != null
-                  ? 'Réviser ${course.title}'
-                  : 'Préparer ${exam.title}',
-          kind: 'revision',
-          subject: subject,
-          minutes: minutes,
-          sourceId: course?.id,
-          examId: exam.id,
-        ));
-        used[day] = (used[day] ?? 0) + minutes;
-      }
+      courses.sort(
+        (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      );
     }
 
     final studySubjects = coursesBySubject.keys.toList()..sort();
 
-    for (var offset = 0; studySubjects.isNotEmpty && offset < settings.planDays; offset++) {
+    for (var offset = 0;
+        studySubjects.isNotEmpty && offset < settings.planDays;
+        offset++) {
       final day = addDays(today, offset);
       final candidates = studySubjects
-          .where((subject) => !tasks.any((task) => isSameDay(task.date, day) && task.subject == subject))
+          .where(
+            (subject) => !tasks.any(
+              (task) => isSameDay(task.date, day) && task.subject == subject,
+            ),
+          )
           .toList();
       if (candidates.isEmpty) continue;
       final subject = candidates[offset % candidates.length];
@@ -173,7 +170,9 @@ class PlanGenerator {
       for (final card in set.cards) {
         if (card.suspended) continue;
         final due = card.due.toLocal();
-        final matches = includeOverdue ? due.isBefore(end) : (!due.isBefore(start) && due.isBefore(end));
+        final matches = includeOverdue
+            ? due.isBefore(end)
+            : (!due.isBefore(start) && due.isBefore(end));
         if (matches) {
           counts[set.subject] = (counts[set.subject] ?? 0) + 1;
         }

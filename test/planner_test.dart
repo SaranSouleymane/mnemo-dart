@@ -46,7 +46,7 @@ void main() {
     expect(today.first.minutes, greaterThan(0));
   });
 
-  test('un examen proche génère une session par jour restant, puis le jour J', () {
+  test('le jour de l\'examen reçoit une tâche dédiée, sans session générée par le planner', () {
     final examDate = DateTime(2026, 3, 15);
     final tasks = PlanGenerator.build(
       sets: const [],
@@ -58,8 +58,9 @@ void main() {
       now: now,
     );
     final examTasks = tasks.where((task) => task.examId == 'e1').toList();
-    expect(examTasks, hasLength(5));
-    expect(examTasks.last.title, contains('Dernier passage'));
+    expect(examTasks, hasLength(1));
+    expect(examTasks.first.kind, 'exam');
+    expect(examTasks.first.date, examDate);
     expect(tasks.every((task) => !task.date.isBefore(DateTime(2026, 3, 10))), isTrue);
 
     final examToday = PlanGenerator.build(
@@ -74,29 +75,34 @@ void main() {
     expect(examToday.any((task) => task.kind == 'exam' && task.examId == 'e2'), isTrue);
   });
 
-  test('les sessions d\'examen visent un cours de la matière choisie', () {
+  test('le temps réservé au planning d\'examen réduit celui des autres cours', () {
     final tasks = PlanGenerator.build(
       sets: const [],
       sources: [
         course(id: 's1', subject: 'Cardiologie', title: 'Cours 1'),
-        course(id: 's2', subject: 'Cardiologie', title: 'Cours 2'),
-        course(id: 's3', subject: 'Anatomie', title: 'Membre supérieur'),
+        course(id: 's2', subject: 'Anatomie', title: 'Membre supérieur'),
       ],
       exams: [
-        Exam(id: 'e1', title: 'Partiel', subject: 'Cardiologie', date: DateTime(2026, 3, 16)),
+        Exam(
+          id: 'e1',
+          title: 'Partiel',
+          subject: 'Cardiologie',
+          date: DateTime(2026, 3, 15),
+          startDate: DateTime(2026, 3, 10),
+          courseIds: const ['s1'],
+          dailyMinutes: 40,
+          planifie: true,
+        ),
       ],
-      settings: const AppSettings(planDays: 14),
+      settings: const AppSettings(planDays: 3, dailyMinutes: 60),
       now: now,
     );
-    final sessions = tasks.where((task) => task.examId == 'e1' && task.kind == 'revision').toList();
-    expect(sessions, isNotEmpty);
-    expect(sessions.every((task) => task.subject == 'Cardiologie'), isTrue);
-    expect(sessions.every((task) => task.sourceId != null), isTrue);
-    expect(sessions.take(5).every((task) => task.title.contains('Cours')), isTrue);
-    expect(
-      tasks.where((task) => task.subject == 'Anatomie').every((task) => task.examId == null),
-      isTrue,
-    );
+    final studies = tasks.where((task) => task.title.startsWith('Étudier')).toList();
+    expect(studies, isNotEmpty);
+    expect(studies.every((task) => task.sourceId == 's2'), isTrue);
+    expect(studies.first.minutes, 20);
+    final todayStudies = studies.where((task) => task.date == DateTime(2026, 3, 10));
+    expect(todayStudies.every((task) => task.minutes == 20), isTrue);
   });
 
   test('le planning respecte le temps disponible par jour', () {

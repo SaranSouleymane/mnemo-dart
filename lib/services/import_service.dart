@@ -203,13 +203,25 @@ class ImportService {
     for (final map in asMapList(root['exams'])) {
       final title = (map['title'] ?? '').toString().trim();
       if (title.isEmpty) continue;
-      exams.add(Exam(
-        id: _uuid.v4(),
-        title: title,
-        subject: (map['subject'] ?? 'Général').toString(),
-        date: parseIso(map['date']),
-        notes: (map['notes'] ?? '').toString(),
-      ));
+      final courseIds = [
+        for (final old in asStringList(map['courseIds']))
+          if (sourceIdMap[old] != null) sourceIdMap[old]!,
+      ];
+      // Les sessions sont recalculées à l'import : les identifiants des
+      // cours changent, donc les anciennes sessions ne pointent plus vers
+      // rien de valide.
+      exams.add(Exam.fromMap({
+        ...map,
+        'id': _uuid.v4(),
+        'date': toIso(parseIso(map['date'])),
+        'notes': (map['notes'] ?? '').toString(),
+        'courseIds': courseIds,
+        'sessions': const [],
+        'planifie': asBool(
+          map['planifie'],
+          map.containsKey('sessions') || map.containsKey('courseIds'),
+        ),
+      }));
     }
 
     if (sources.isEmpty && sets.isEmpty && exams.isEmpty) {

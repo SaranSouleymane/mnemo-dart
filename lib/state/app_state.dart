@@ -10,11 +10,13 @@ import '../core/database.dart';
 import '../models/card_ref.dart';
 import '../models/common.dart';
 import '../models/planning.dart';
+import '../models/reading_progress.dart';
 import '../models/session_progress.dart';
 import '../models/settings.dart';
 import '../models/source.dart';
 import '../models/study_log.dart';
 import '../models/study_set.dart';
+import '../services/exam_scheduler.dart';
 import '../services/figure_store.dart';
 import '../services/import_service.dart';
 import '../services/local_extraction.dart';
@@ -58,6 +60,7 @@ class AppState extends ChangeNotifier {
   List<PlanTask> tasks = [];
   List<StudyLog> logs = [];
   List<SessionProgress> progressEntries = [];
+  List<ReadingProgress> readingProgress = [];
 
   final Map<String, List<SourcePart>> _partsCache = {};
 
@@ -123,6 +126,7 @@ class AppState extends ChangeNotifier {
     final rawTasks = await _db.readAll(_db.tasks);
     final rawLogs = await _db.readAll(_db.logs);
     final rawProgress = await _db.readAll(_db.sessions);
+    final rawReading = await _db.readAll(_db.readingProgress);
 
     sources = rawSources.map(SourceDoc.fromMap).toList()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -135,6 +139,45 @@ class AppState extends ChangeNotifier {
     logs = rawLogs.map(StudyLog.fromMap).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     progressEntries = rawProgress.map(SessionProgress.fromMap).toList();
+    readingProgress = rawReading.map(ReadingProgress.fromMap).toList();
+    await _migrerExamens();
+  }
+
+  /// Un examen créé avant le planning par sessions n'a ni cours ni créneau :
+  /// il reçoit un planning calculé sur les cours de sa matière, avec une part
+  /// de l'objectif quotidien.
+  Future<void> _migrerExamens() async {
+    final legacy = exams.where((exam) => !exam.planifie).toList();
+    if (legacy.isEmpty) return;
+    final today = dateOnly(DateTime.now());
+    final part = (settings.dailyMinutes / legacy.length).round().clamp(15, 120);
+    final durees = dureesEstimees;
+    final migrated = <Exam>[];
+    for (final exam in exams) {
+      if (exam.planifie) {
+        migrated.add(exam);
+        continue;
+      }
+      final courseIds = [
+        for (final source in sources)
+          if (source.subject.trim() == exam.subject.trim()) source.id,
+      ];
+      final start = dateOnly(exam.date).isAfter(today)
+          ? today
+          : addDays(exam.date, -1);
+      final base = exam.copyWith(
+        startDate: start,
+        courseIds: courseIds,
+        dailyMinutes: part,
+        planifie: true,
+      );
+      final planned = courseIds.isEmpty
+          ? base
+          : ExamScheduler.genererPlan(base, dureesCours: durees);
+      await _db.put(_db.exams, planned.id, planned.toMap());
+      migrated.add(planned);
+    }
+    exams = migrated..sort((a, b) => a.date.compareTo(b.date));
   }
 
   Future<void> refreshData() async {
@@ -459,8 +502,141 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  Exam? examById(String? id) {
+    if (id == null) return null;
+    for (final exam in exams) {
+      if (exam.id == id) return exam;
+    }
+    return null;
+  }
+
+  /// Durée de révision estimée de chaque cours (minutes), à partir de sa
+  /// taille. Sert au planning d'examen et à son aperçu.
+  Map<String, int> get dureesEstimees => {
+        for (final source in sources)
+          source.id: ExamScheduler.estimerDureeMinutes(source),
+      };
+
+  ReadingProgress? readingFor(String sourceId) {
+    for (final progress in readingProgress) {
+      if (progress.sourceId == sourceId) return progress;
+    }
+    return null;
+  }
+
+  /// Enregistre l'avancement de lecture d'un cours (0 à 1). Retourne vrai
+  /// une seule fois, au moment où le cours franchit 80 % : l'écran de
+  /// lecture propose alors QCM ou exercices.
+  Future<bool> enregistrerLecture(
+    String sourceId,
+    double fraction, {
+    int? page,
+  }) async {
+    final clamped = fraction.clamp(0.0, 1.0).toDouble();
+    final existing = readingFor(sourceId);
+    final avant = existing?.fraction ?? 0.0;
+    if (clamped < avant) return false;
+    final memePage = page == null || page == existing?.lastPage;
+    if (clamped - avant < 0.005 && memePage) return false;
+    final updated = ReadingProgress(
+      sourceId: sourceId,
+      fraction: clamped,
+      lastPage: page ?? existing?.lastPage ?? 0,
+      prompted: existing?.prompted ?? false,
+      updatedAt: DateTime.now(),
+    );
+    await _db.put(_db.readingProgress, sourceId, updated.toMap());
+    readingProgress = [
+      updated,
+      ...readingProgress.where((item) => item.sourceId != sourceId),
+    ];
+    if (clamped >= ReadingProgress.seuil) {
+      await _appliquerLectureAuxExamens(sourceId, clamped);
+    }
+    notifyListeners();
+    final avantTermine = avant >= ReadingProgress.seuil;
+    return !avantTermine &&
+        clamped >= ReadingProgress.seuil &&
+        !(existing?.prompted ?? false);
+  }
+
+  Future<void> marquerLectureProposee(String sourceId) async {
+    final existing = readingFor(sourceId);
+    if (existing == null || existing.prompted) return;
+    final updated = existing.copyWith(
+      prompted: true,
+      updatedAt: DateTime.now(),
+    );
+    await _db.put(_db.readingProgress, sourceId, updated.toMap());
+    readingProgress = [
+      updated,
+      ...readingProgress.where((item) => item.sourceId != sourceId),
+    ];
+    notifyListeners();
+  }
+
+  Future<bool> marquerCoursLu(String sourceId) =>
+      enregistrerLecture(sourceId, 1.0);
+
+  Future<void> _appliquerLectureAuxExamens(
+    String courseId,
+    double fraction,
+  ) async {
+    var changed = false;
+    final updated = <Exam>[];
+    for (final exam in exams) {
+      final next = ExamScheduler.appliquerProgressionLecture(
+        exam,
+        courseId,
+        fraction,
+      );
+      if (!identical(next, exam)) {
+        await _db.put(_db.exams, next.id, next.toMap());
+        changed = true;
+      }
+      updated.add(next);
+    }
+    if (changed) {
+      exams = updated..sort((a, b) => a.date.compareTo(b.date));
+    }
+  }
+
+  List<SessionDuJour> sessionsDuJour(DateTime day) {
+    final cle = dayKey(day);
+    final result = <SessionDuJour>[];
+    for (final exam in exams) {
+      for (final session in exam.sessions) {
+        if (session.date != cle) continue;
+        if (sessionsAnnulees.contains(session.statut)) continue;
+        if (session.coursActifs.isEmpty) continue;
+        result.add(SessionDuJour(exam: exam, session: session));
+      }
+    }
+    result.sort((a, b) {
+      final ha = a.session.intervalleMinutes?.$1 ?? 24 * 60;
+      final hb = b.session.intervalleMinutes?.$1 ?? 24 * 60;
+      final parHeure = ha.compareTo(hb);
+      if (parHeure != 0) return parHeure;
+      return a.session.numero.compareTo(b.session.numero);
+    });
+    return result;
+  }
+
   List<PlanTask> tasksForDay(DateTime day) => PlanGenerator.forDay(tasks, day);
-  int minutesForDay(DateTime day) => PlanGenerator.minutesForDay(tasks, day);
+
+  /// Minutes programmées ce jour-là : tâches du planner et sessions de
+  /// révision d'examen encore à faire.
+  int minutesForDay(DateTime day) {
+    final taskMinutes = PlanGenerator.minutesForDay(tasks, day);
+    final sessionMinutes = sessionsDuJour(
+      day,
+    ).where((item) => !item.session.estTerminee).fold(
+      0,
+      (total, item) => total + item.session.dureeTotaleMinutes,
+    );
+    return taskMinutes + sessionMinutes;
+  }
+
   List<PlanTask> get todayTasks => tasksForDay(DateTime.now());
 
   Future<void> addSource(SourceDoc source) async {
@@ -626,12 +802,39 @@ class AppState extends ChangeNotifier {
     sets.removeWhere((set) => set.sourceId == sourceId);
     await _db.remove(_db.sources, sourceId);
     await _db.removeByField(_db.sourceParts, 'sourceId', sourceId);
+    await _db.remove(_db.readingProgress, sourceId);
+    readingProgress.removeWhere((item) => item.sourceId == sourceId);
     _partsCache.remove(sourceId);
     sources.removeWhere((source) => source.id == sourceId);
     await deleteFigures(sourceId);
     await deleteSourceFile(sourceId);
+    await _retirerCoursDesExamens(sourceId);
     await regeneratePlan();
     notifyListeners();
+  }
+
+  /// Retire un cours supprimé des plannings d'examen qui le contenaient et
+  /// recalcule leurs sessions futures.
+  Future<void> _retirerCoursDesExamens(String sourceId) async {
+    final touched = exams.any(
+      (exam) => exam.planifie && exam.courseIds.contains(sourceId),
+    );
+    if (!touched) return;
+    final durees = dureesEstimees;
+    final updated = <Exam>[];
+    for (final exam in exams) {
+      if (!exam.planifie || !exam.courseIds.contains(sourceId)) {
+        updated.add(exam);
+        continue;
+      }
+      final base = exam.copyWith(
+        courseIds: exam.courseIds.where((id) => id != sourceId).toList(),
+      );
+      final next = ExamScheduler.genererPlan(base, dureesCours: durees);
+      await _db.put(_db.exams, next.id, next.toMap());
+      updated.add(next);
+    }
+    exams = updated..sort((a, b) => a.date.compareTo(b.date));
   }
 
   Future<void> addSet(StudySet set) async {
@@ -806,13 +1009,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addExam(Exam exam) async {
-    await _db.put(_db.exams, exam.id, exam.toMap());
-    exams = [...exams.where((item) => item.id != exam.id), exam]
+  /// Ajoute ou remplace un examen. Un examen planifié (créé par le
+  /// formulaire de planning) reçoit ses sessions de révision tout de suite.
+  Future<Exam> addExam(Exam exam) async {
+    final prepared = exam.planifie
+        ? ExamScheduler.genererPlan(exam, dureesCours: dureesEstimees)
+        : exam;
+    await _db.put(_db.exams, prepared.id, prepared.toMap());
+    exams = [...exams.where((item) => item.id != prepared.id), prepared]
       ..sort((a, b) => a.date.compareTo(b.date));
     await regeneratePlan();
     await notifications.syncExams(exams);
     notifyListeners();
+    return prepared;
   }
 
   Future<void> deleteExam(String examId) async {
@@ -904,13 +1113,18 @@ class AppState extends ChangeNotifier {
       await _db.put(_db.sets, set.id, set.toMap());
       sets.add(set);
     }
+    final durees = dureesEstimees;
     for (final exam in payload.exams) {
-      await _db.put(_db.exams, exam.id, exam.toMap());
-      exams.add(exam);
+      final prepared = exam.planifie && exam.courseIds.isNotEmpty
+          ? ExamScheduler.genererPlan(exam, dureesCours: durees)
+          : exam;
+      await _db.put(_db.exams, prepared.id, prepared.toMap());
+      exams.add(prepared);
     }
     sources.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     sets.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     exams.sort((a, b) => a.date.compareTo(b.date));
+    await _migrerExamens();
     _partsCache.clear();
     await regeneratePlan();
     await notifications.syncExams(exams);
@@ -929,6 +1143,7 @@ class AppState extends ChangeNotifier {
     tasks = [];
     logs = [];
     progressEntries = [];
+    readingProgress = [];
     await deleteAllFigures();
     await deleteAllSourceFiles();
     await notifications.cancelDaily();
