@@ -12,9 +12,10 @@ import '../../core/theme.dart';
 enum PdfLayout { page, continuous }
 
 class LocalPdfView extends StatefulWidget {
-  const LocalPdfView({super.key, required this.path});
+  const LocalPdfView({super.key, required this.path, this.onProgress});
 
   final String path;
+  final void Function(int page, int pages)? onProgress;
 
   @override
   State<LocalPdfView> createState() => _LocalPdfViewState();
@@ -64,10 +65,12 @@ class _LocalPdfViewState extends State<LocalPdfView> {
             _pages = document.pages.length;
             if (_page > _pages) _page = _pages;
           });
+          widget.onProgress?.call(_page, _pages);
         },
         onPageChanged: (page) {
           if (!mounted || page == null) return;
           setState(() => _page = page);
+          widget.onProgress?.call(_page, _pages);
         },
         onDocumentLoadFinished: (_, succes) {
           if (!succes && mounted) {
@@ -130,6 +133,7 @@ class _LocalPdfViewState extends State<LocalPdfView> {
                         _pages = pages;
                         if (_page > pages) _page = pages;
                       });
+                      widget.onProgress?.call(_page, _pages);
                     }
                   },
                   onPageChanged: (page, total) {
@@ -137,6 +141,7 @@ class _LocalPdfViewState extends State<LocalPdfView> {
                       _page = (page ?? 0) + 1;
                       if (total != null) _pages = total;
                     });
+                    widget.onProgress?.call(_page, _pages);
                   },
                   onError: (error) {
                     setState(() => _error = error.toString());

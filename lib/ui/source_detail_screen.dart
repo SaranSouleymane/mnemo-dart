@@ -29,6 +29,7 @@ class SourceDetailScreen extends StatelessWidget {
     }
     final sets = app.setsForSource(sourceId);
     final hasFile = sourceFileExists(source.filePath);
+    final lecture = app.readingFor(sourceId);
 
     return Scaffold(
       appBar: AppBar(
@@ -111,6 +112,21 @@ class SourceDetailScreen extends StatelessWidget {
                               ? 'Texte à extraire'
                               : charsLabel(source.characters),
                         ),
+                        if (lecture != null && lecture.fraction > 0)
+                          Pill(
+                            label: lecture.termine
+                                ? 'Cours lu'
+                                : 'Lu à ${lecture.pourcent} %',
+                            background: lecture.termine
+                                ? MnemoColors.primarySoft
+                                : null,
+                            foreground: lecture.termine
+                                ? MnemoColors.primary
+                                : null,
+                            icon: lecture.termine
+                                ? Icons.check_circle_rounded
+                                : Icons.menu_book_rounded,
+                          ),
                       ],
                     ),
                   ],

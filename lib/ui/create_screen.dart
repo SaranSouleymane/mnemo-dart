@@ -17,9 +17,10 @@ import 'source_scope_sheet.dart';
 import 'widgets/common.dart';
 
 class CreateScreen extends StatefulWidget {
-  const CreateScreen({super.key, this.initialSource});
+  const CreateScreen({super.key, this.initialSource, this.initialKind});
 
   final SourceDoc? initialSource;
+  final StudyKind? initialKind;
 
   @override
   State<CreateScreen> createState() => _CreateScreenState();
@@ -47,6 +48,7 @@ class _CreateScreenState extends State<CreateScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialKind != null) _kind = widget.initialKind!;
     final source = widget.initialSource;
     if (source != null) {
       _sourceId = source.id;

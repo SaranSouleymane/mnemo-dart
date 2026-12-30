@@ -8,10 +8,12 @@ import '../models/planning.dart';
 import '../models/study_set.dart';
 import '../state/app_state.dart';
 import 'format.dart';
+import 'reader/source_reader_screen.dart';
 import 'set_screen.dart';
 import 'settings_screen.dart';
 import 'source_detail_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/exam_session_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -270,15 +272,20 @@ class HomeScreen extends StatelessWidget {
     List<PlanTask> tasks,
     DateTime now,
   ) {
-    final restantes = tasks.where((task) => !task.done).length;
+    final visibles = tasks.where((task) => task.kind != 'exam').toList();
+    final sessions = app.sessionsDuJour(now);
+    final restantes =
+        visibles.where((task) => !task.done).length +
+        sessions.where((item) => !item.session.estTerminee).length;
+    final vide = visibles.isEmpty && sessions.isEmpty;
     return [
       SectionHeader(
         title: 'Aujourd\'hui',
-        subtitle: tasks.isEmpty
+        subtitle: vide
             ? 'Aucune étape planifiée'
             : '$restantes étape${restantes > 1 ? 's' : ''} · ${app.minutesForDay(now)} min',
       ),
-      if (tasks.isEmpty)
+      if (vide)
         AppCard(
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -297,30 +304,42 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         )
-      else
-        AppCard(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              for (var index = 0; index < tasks.length; index++) ...[
-                _TaskRow(
-                  task: tasks[index],
-                  onToggle: () => app.toggleTask(tasks[index].id),
-                  onOpen: tasks[index].sourceId != null
-                      ? () => _openSource(context, tasks[index].sourceId!)
-                      : tasks[index].setId == null
-                      ? null
-                      : () => _openSet(context, app, tasks[index].setId!),
-                ),
-                if (index != tasks.length - 1)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 56, right: 16),
-                    child: Divider(),
-                  ),
-              ],
-            ],
+      else ...[
+        for (final item in sessions) ...[
+          ExamSessionCard(
+            exam: item.exam,
+            session: item.session,
+            onOpenCourse: (sourceId) => _openReader(context, sourceId),
           ),
-        ),
+          const SizedBox(height: 10),
+        ],
+        if (visibles.isNotEmpty)
+          AppCard(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                for (var index = 0; index < visibles.length; index++) ...[
+                  _TaskRow(
+                    task: visibles[index],
+                    onToggle: () => app.toggleTask(visibles[index].id),
+                    onOpen: visibles[index].sourceId != null
+                        ? () =>
+                            _openSource(context, visibles[index].sourceId!)
+                        : visibles[index].setId == null
+                        ? null
+                        : () =>
+                            _openSet(context, app, visibles[index].setId!),
+                  ),
+                  if (index != visibles.length - 1)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 56, right: 16),
+                      child: Divider(),
+                    ),
+                ],
+              ],
+            ),
+          ),
+      ],
     ];
   }
 
@@ -395,6 +414,12 @@ class HomeScreen extends StatelessWidget {
   void _openSource(BuildContext context, String sourceId) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SourceDetailScreen(sourceId: sourceId)),
+    );
+  }
+
+  void _openReader(BuildContext context, String sourceId) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SourceReaderScreen(sourceId: sourceId)),
     );
   }
 }

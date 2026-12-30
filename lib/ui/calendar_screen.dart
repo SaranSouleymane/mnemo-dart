@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 
 import '../core/theme.dart';
 import '../models/common.dart';
 import '../models/planning.dart';
 import '../state/app_state.dart';
+import 'exam_form_screen.dart';
 import 'format.dart';
+import 'reader/source_reader_screen.dart';
 import 'set_screen.dart';
 import 'settings_screen.dart';
 import 'source_detail_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/exam_session_card.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key, required this.onOpenLibrary});
@@ -28,7 +30,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final dayTasks = app.tasksForDay(_selected);
+    final dayTasks = app
+        .tasksForDay(_selected)
+        .where((task) => task.kind != 'exam')
+        .toList();
+    final daySessions = app.sessionsDuJour(_selected);
     final dayExams = app.exams.where((exam) => isSameDay(exam.date, _selected)).toList();
     final upcoming = app.exams.where((exam) => !dateOnly(exam.date).isBefore(dateOnly(DateTime.now()))).toList();
     final upcomingTasks = app.tasks.where((task) => !task.done && !task.date.isBefore(dateOnly(DateTime.now()))).length;
@@ -136,7 +142,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          if (dayTasks.isEmpty && dayExams.isEmpty)
+          if (dayTasks.isEmpty && dayExams.isEmpty && daySessions.isEmpty)
             AppCard(
               padding: const EdgeInsets.all(18),
               child: Text(
@@ -147,6 +153,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
           else ...[
             for (final exam in dayExams) ...[
               _ExamDayCard(exam: exam),
+              const SizedBox(height: 10),
+            ],
+            for (final item in daySessions) ...[
+              ExamSessionCard(
+                exam: item.exam,
+                session: item.session,
+                onOpenCourse: _openReader,
+              ),
               const SizedBox(height: 10),
             ],
             for (final task in dayTasks) ...[
@@ -194,7 +208,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
             for (final exam in upcoming) ...[
               _ExamCard(
                 exam: exam,
-                orphan: !app.courseSubjects.contains(exam.subject),
+                orphan: exam.planifie
+                    ? exam.courseIds.isEmpty
+                    : !app.courseSubjects.contains(exam.subject),
+                onEdit: () => _editExam(exam),
                 onDelete: () => _deleteExam(app, exam),
               ),
               const SizedBox(height: 10),
@@ -247,14 +264,32 @@ class _CalendarScreenState extends State<CalendarScreen> {
   List<Widget> _buildWeeks(AppState app) {
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final leading = DateTime(_month.year, _month.month, 1).weekday - 1;
+    final todayKey = dayKey(DateTime.now());
     final cells = <Widget>[];
     for (var i = 0; i < leading; i++) {
       cells.add(const Expanded(child: SizedBox(height: 46)));
     }
     for (var day = 1; day <= daysInMonth; day++) {
       final date = DateTime(_month.year, _month.month, day);
-      final hasTasks = app.tasks.any((task) => isSameDay(task.date, date));
+      final hasTasks = app.tasks.any(
+        (task) => task.kind != 'exam' && isSameDay(task.date, date),
+      );
       final hasExam = app.exams.any((exam) => isSameDay(exam.date, date));
+      final sessions = app.sessionsDuJour(date);
+      Color? sessionColor;
+      if (sessions.isNotEmpty) {
+        final anyLate = sessions.any(
+          (item) =>
+              item.session.date.compareTo(todayKey) < 0 &&
+              !item.session.estTerminee,
+        );
+        final allDone = sessions.every((item) => item.session.estTerminee);
+        sessionColor = anyLate
+            ? MnemoColors.danger
+            : allDone
+                ? MnemoColors.success
+                : MnemoColors.primary;
+      }
       cells.add(Expanded(child: _DayCell(
         day: day,
         date: date,
@@ -262,6 +297,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         today: isSameDay(date, DateTime.now()),
         hasTasks: hasTasks,
         hasExam: hasExam,
+        sessionColor: sessionColor,
         onTap: () => setState(() => _selected = date),
       )));
     }
@@ -276,15 +312,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Future<void> _addExam(AppState app) async {
-    final subjects = app.courseSubjects;
-    if (subjects.isEmpty) {
+    if (app.sources.isEmpty) {
       final goToLibrary = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Aucun cours à réviser'),
           content: const Text(
-            'Un examen doit être rattaché à une matière déjà présente dans tes cours. '
-            'Ajoute d\'abord un cours, puis reviens programmer la date.',
+            'Un examen se prépare à partir de tes cours : Mnemo répartit les '
+            'sessions de révision sur le document. Ajoute d\'abord un cours, '
+            'puis reviens créer le planning.',
           ),
           actions: [
             TextButton(
@@ -301,21 +337,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
       if (goToLibrary == true) widget.onOpenLibrary();
       return;
     }
-
-    final exam = await showDialog<Exam>(
-      context: context,
-      builder: (_) => _ExamDialog(
-        subjects: subjects,
-        coursesForSubject: app.coursesForSubject,
-      ),
+    final exam = await Navigator.of(context).push<Exam>(
+      MaterialPageRoute(builder: (_) => const ExamFormScreen()),
     );
-    if (exam == null) return;
-    await app.addExam(exam);
-    if (!mounted) return;
+    if (exam == null || !mounted) return;
     setState(() {
       _selected = dateOnly(exam.date);
       _month = DateTime(exam.date.year, exam.date.month);
     });
+  }
+
+  Future<void> _editExam(Exam exam) async {
+    final updated = await Navigator.of(context).push<Exam>(
+      MaterialPageRoute(builder: (_) => ExamFormScreen(exam: exam)),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _selected = dateOnly(updated.date);
+      _month = DateTime(updated.date.year, updated.date.month);
+    });
+  }
+
+  void _openReader(String sourceId) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SourceReaderScreen(sourceId: sourceId)),
+    );
   }
 
   void _openSource(String sourceId) {
@@ -352,6 +398,7 @@ class _DayCell extends StatelessWidget {
     required this.today,
     required this.hasTasks,
     required this.hasExam,
+    required this.sessionColor,
     required this.onTap,
   });
 
@@ -361,6 +408,7 @@ class _DayCell extends StatelessWidget {
   final bool today;
   final bool hasTasks;
   final bool hasExam;
+  final Color? sessionColor;
   final VoidCallback onTap;
 
   @override
@@ -395,26 +443,16 @@ class _DayCell extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (hasTasks)
-                    Container(
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? MnemoColors.onPrimary
-                            : MnemoColors.primary,
-                        shape: BoxShape.circle,
-                      ),
+                    _point(
+                      selected ? MnemoColors.onPrimary : MnemoColors.primary,
                     ),
-                  if (hasTasks && hasExam) const SizedBox(width: 2),
-                  if (hasExam)
-                    Container(
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: selected ? MnemoColors.sand : MnemoColors.sand,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+                  if (hasTasks && sessionColor != null)
+                    const SizedBox(width: 2),
+                  if (sessionColor != null)
+                    _point(selected ? MnemoColors.onPrimary : sessionColor!),
+                  if ((hasTasks || sessionColor != null) && hasExam)
+                    const SizedBox(width: 2),
+                  if (hasExam) _point(MnemoColors.sand),
                 ],
               ),
             ),
@@ -423,6 +461,12 @@ class _DayCell extends StatelessWidget {
       ),
     );
   }
+
+  Widget _point(Color color) => Container(
+        width: 4,
+        height: 4,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
 }
 
 class _TaskCard extends StatelessWidget {
@@ -435,26 +479,19 @@ class _TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = task.done;
-    final isExam = task.kind == 'exam';
     return AppCard(
       onTap: onOpen,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
           IconButton(
-            onPressed: isExam ? null : onToggle,
+            onPressed: onToggle,
             icon: Icon(
-              isExam
-                  ? Icons.event_busy_outlined
-                  : done
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
+              done
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
               size: 22,
-              color: isExam
-                  ? MnemoColors.sand
-                  : done
-                      ? MnemoColors.success
-                      : MnemoColors.textMuted,
+              color: done ? MnemoColors.success : MnemoColors.textMuted,
             ),
           ),
           Expanded(
@@ -520,10 +557,16 @@ class _ExamDayCard extends StatelessWidget {
 }
 
 class _ExamCard extends StatelessWidget {
-  const _ExamCard({required this.exam, required this.orphan, required this.onDelete});
+  const _ExamCard({
+    required this.exam,
+    required this.orphan,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Exam exam;
   final bool orphan;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
@@ -534,6 +577,20 @@ class _ExamCard extends StatelessWidget {
       1 => 'Demain',
       _ => 'Dans $days jours',
     };
+    final sessions = exam.sessions
+        .where((session) => !sessionsAnnulees.contains(session.statut))
+        .toList();
+    final faites = sessions.where((session) => session.estTerminee).length;
+    final String? planning;
+    if (!exam.planifie) {
+      planning = null;
+    } else if (sessions.isEmpty) {
+      planning = 'Aucune session générée · ${exam.dailyMinutes} min par jour';
+    } else {
+      planning =
+          '$faites/${sessions.length} session${sessions.length > 1 ? 's' : ''} '
+          'terminée${faites > 1 ? 's' : ''} · ${exam.dailyMinutes} min par jour';
+    }
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -563,10 +620,17 @@ class _ExamCard extends StatelessWidget {
                   '${exam.subject} · ${shortDate(exam.date)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
                 ),
+                if (planning != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    planning,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                  ),
+                ],
                 if (orphan) ...[
                   const SizedBox(height: 3),
                   Text(
-                    'Matière absente de tes cours : supprime et recrée cet examen.',
+                    'Plus aucun cours rattaché : modifie ou supprime cet examen.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontSize: 11,
                           color: MnemoColors.danger,
@@ -584,140 +648,16 @@ class _ExamCard extends StatelessWidget {
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert_rounded, size: 20, color: MnemoColors.textMuted),
             onSelected: (value) {
+              if (value == 'edit') onEdit();
               if (value == 'delete') onDelete();
             },
             itemBuilder: (context) => const [
+              PopupMenuItem(value: 'edit', child: Text('Modifier')),
               PopupMenuItem(value: 'delete', child: Text('Supprimer')),
             ],
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ExamDialog extends StatefulWidget {
-  const _ExamDialog({required this.subjects, required this.coursesForSubject});
-
-  final List<String> subjects;
-  final int Function(String subject) coursesForSubject;
-
-  @override
-  State<_ExamDialog> createState() => _ExamDialogState();
-}
-
-class _ExamDialogState extends State<_ExamDialog> {
-  final TextEditingController _title = TextEditingController();
-  DateTime _date = addDays(DateTime.now(), 14);
-  String? _subject;
-  String? _error;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final courses = _subject == null ? 0 : widget.coursesForSubject(_subject!);
-    return AlertDialog(
-      title: const Text('Nouvel examen'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _title,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Intitulé', hintText: 'Ex. : Partiel de cardiologie'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _subject,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Matière',
-                prefixIcon: Icon(Icons.menu_book_outlined, size: 20),
-              ),
-              hint: const Text('Choisir une matière'),
-              items: [
-                for (final subject in widget.subjects)
-                  DropdownMenuItem(
-                    value: subject,
-                    child: Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (value) => setState(() {
-                _subject = value;
-                _error = null;
-              }),
-            ),
-            if (_subject != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '$courses cours · Mnemo planifiera des sessions dessus.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _date,
-                  firstDate: dateOnly(DateTime.now()),
-                  lastDate: addDays(DateTime.now(), 365 * 3),
-                );
-                if (picked != null) setState(() => _date = dateOnly(picked));
-              },
-              child: InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Date',
-                  prefixIcon: Icon(Icons.calendar_today_outlined, size: 19),
-                ),
-                child: Text(capitalize(longDate(_date))),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              InlineError(message: _error!),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-        FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) {
-              setState(() => _error = 'Donne un intitulé à cet examen.');
-              return;
-            }
-            final subject = _subject;
-            if (subject == null) {
-              setState(() => _error = 'Choisis une matière parmi tes cours.');
-              return;
-            }
-            Navigator.pop(
-              context,
-              Exam(
-                id: const Uuid().v4(),
-                title: title,
-                subject: subject,
-                date: _date,
-              ),
-            );
-          },
-          child: const Text('Ajouter'),
-        ),
-      ],
     );
   }
 }
