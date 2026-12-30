@@ -76,13 +76,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         }
       }
       if (_matieres.isNotEmpty) _mode = 'matieres';
-      if (daysBetween(_debut, _fin) > 183) {
-        _exclus = _exclus.where((cle) {
-          final date = DateTime.tryParse(cle);
-          if (date == null) return false;
-          return !date.isBefore(_debut) && date.isBefore(_fin);
-        }).toSet();
-      }
     }
     final dispo = _maxDisponible(app);
     if (_minutes > dispo) _minutes = dispo;
@@ -383,37 +376,46 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         ),
       ),
       bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_error != null) ...[
-                InlineError(message: _error!),
-                const SizedBox(height: 10),
-              ],
-              FilledButton.icon(
-                onPressed: _enregistrement ? null : () => _enregistrer(app),
-                icon: _enregistrement
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: MnemoColors.onPrimary,
-                        ),
-                      )
-                    : Icon(
-                        _edition
-                            ? Icons.check_rounded
-                            : Icons.event_available_rounded,
-                        size: 18,
-                      ),
-                label: Text(
-                  _edition ? 'Enregistrer les modifications' : 'Créer le planning',
-                ),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null) ...[
+                    InlineError(message: _error!),
+                    const SizedBox(height: 10),
+                  ],
+                  FilledButton.icon(
+                    onPressed: _enregistrement ? null : () => _enregistrer(app),
+                    icon: _enregistrement
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: MnemoColors.onPrimary,
+                            ),
+                          )
+                        : Icon(
+                            _edition
+                                ? Icons.check_rounded
+                                : Icons.event_available_rounded,
+                            size: 18,
+                          ),
+                    label: Text(
+                      _edition
+                          ? 'Enregistrer les modifications'
+                          : 'Créer le planning',
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
