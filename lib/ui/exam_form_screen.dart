@@ -37,7 +37,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   late int _minutes;
   int _etape = 1;
   String _mode = 'matieres';
-  final Set<String> _matieres = {};
   final Set<String> _cours = {};
   bool _initialise = false;
   bool _enregistrement = false;
@@ -71,14 +70,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _cours.addAll(
         existing.courseIds.where((id) => app.sourceById(id) != null),
       );
-      final parMatiere = _sourcesParMatiere(app);
-      for (final entry in parMatiere.entries) {
-        if (entry.value.isNotEmpty &&
-            entry.value.every((source) => existing.courseIds.contains(source.id))) {
-          _matieres.add(entry.key);
-        }
-      }
-      if (_matieres.isNotEmpty) _mode = 'matieres';
     }
     final dispo = _maxDisponible(app);
     if (_minutes > dispo) _minutes = dispo;
@@ -178,14 +169,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   List<String> _coursSelectionnes(AppState app) {
-    if (_mode == 'matieres') {
-      final parMatiere = _sourcesParMatiere(app);
-      return [
-        for (final entry in parMatiere.entries)
-          if (_matieres.contains(entry.key))
-            for (final source in entry.value) source.id,
-      ];
-    }
     return [
       for (final source in app.sources)
         if (_cours.contains(source.id)) source.id,
@@ -404,9 +387,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       if (_coursSelectionnes(app).isEmpty) {
         await _info(
           'Aucun cours',
-          _mode == 'matieres'
-              ? 'Choisis au moins une matière à réviser pour continuer.'
-              : 'Choisis au moins un cours à réviser pour continuer.',
+          'Coche au moins un cours à réviser pour continuer.',
           Icons.library_books_rounded,
         );
         return;
@@ -428,9 +409,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       return 'Le planning ne peut pas dépasser 6 mois.';
     }
     if (_coursSelectionnes(app).isEmpty) {
-      return _mode == 'matieres'
-          ? 'Choisis au moins une matière.'
-          : 'Choisis au moins un cours.';
+      return 'Coche au moins un cours à réviser.';
     }
     if (_joursCoches() == 0) {
       return 'Coche au moins un jour de révision à l\'étape Informations.';
@@ -934,10 +913,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       context,
     ).textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.5);
     final enMatiere = _mode == 'matieres';
-    final titres = <String>[
-      for (final id in ids)
-        if (app.sourceById(id) != null) app.sourceById(id)!.title,
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -959,19 +934,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  if (enMatiere)
-                    for (final matiere in sujets)
-                      if (_matieres.contains(matiere))
-                        Pill(
-                          label:
-                              '$matiere · ${parMatiere[matiere]!.length} cours',
-                          background: MnemoColors.primarySoft,
-                          foreground: MnemoColors.primary,
-                          icon: Icons.layers_outlined,
-                        )
-                  else
-                    for (final titre in titres)
-                      Pill(label: titre, icon: Icons.menu_book_outlined),
+                  for (final sujet in sujets)
+                    ..._pillsSelection(sujet, parMatiere[sujet]!),
                 ],
               ),
           ],
@@ -1009,14 +973,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             if (sujets.isEmpty)
               Text(
                 'Aucun cours importé pour l\'instant : ajoute des cours dans la '
                 'bibliothèque pour pouvoir les rattacher à cet examen.',
                 style: style,
               )
-            else if (enMatiere)
+            else if (enMatiere) ...[
+              Text(
+                'Touche une matière pour la cocher en entier ; ses cours '
+                's\'affichent dessous pour pouvoir en décocher un.',
+                style: style?.copyWith(fontSize: 11.5),
+              ),
+              const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(
                   color: MnemoColors.background,
@@ -1026,25 +996,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 child: Column(
                   children: [
                     for (var i = 0; i < sujets.length; i++) ...[
-                      _ChoixLigne(
-                        coche: _matieres.contains(sujets[i]),
-                        titre: sujets[i],
-                        sousTitre:
-                            '${parMatiere[sujets[i]]!.length} cours · ${parMatiere[sujets[i]]!.fold<int>(0, (total, s) => total + (durees[s.id] ?? 20))} min de révision',
-                        onTap: () => setState(() {
-                          if (_matieres.contains(sujets[i])) {
-                            _matieres.remove(sujets[i]);
-                          } else {
-                            _matieres.add(sujets[i]);
-                          }
-                        }),
+                      ..._lignesMatiere(
+                        sujets[i],
+                        parMatiere[sujets[i]]!,
+                        durees,
                       ),
                       if (i != sujets.length - 1) const Divider(indent: 52),
                     ],
                   ],
                 ),
-              )
-            else
+              ),
+            ] else
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1077,11 +1039,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                                   '≈ ${durees[parMatiere[sujet]![i].id] ?? 20} min de révision',
                               onTap: () => setState(() {
                                 final id = parMatiere[sujet]![i].id;
-                                if (_cours.contains(id)) {
-                                  _cours.remove(id);
-                                } else {
-                                  _cours.add(id);
-                                }
+                                if (!_cours.remove(id)) _cours.add(id);
                               }),
                             ),
                             if (i != parMatiere[sujet]!.length - 1)
@@ -1097,6 +1055,65 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         ),
       ],
     );
+  }
+
+  List<Widget> _pillsSelection(String sujet, List<SourceDoc> cours) {
+    final choisis = cours.where((s) => _cours.contains(s.id)).toList();
+    if (choisis.isEmpty) return const [];
+    if (choisis.length == cours.length) {
+      return [
+        Pill(
+          label: '$sujet · ${cours.length} cours',
+          background: MnemoColors.primarySoft,
+          foreground: MnemoColors.primary,
+          icon: Icons.layers_outlined,
+        ),
+      ];
+    }
+    return [
+      for (final source in choisis)
+        Pill(label: source.title, icon: Icons.menu_book_outlined),
+    ];
+  }
+
+  List<Widget> _lignesMatiere(
+    String sujet,
+    List<SourceDoc> cours,
+    Map<String, int> durees,
+  ) {
+    final tousChoisis = cours.every((s) => _cours.contains(s.id));
+    final aucunChoisi = cours.every((s) => !_cours.contains(s.id));
+    final minutes = cours.fold<int>(
+      0,
+      (total, s) => total + (durees[s.id] ?? 20),
+    );
+    return [
+      _ChoixLigne(
+        coche: tousChoisis,
+        partiel: !tousChoisis && !aucunChoisi,
+        titre: sujet,
+        sousTitre: '${cours.length} cours · $minutes min de révision',
+        onTap: () => setState(() {
+          final ids = cours.map((s) => s.id).toList();
+          if (tousChoisis) {
+            _cours.removeAll(ids);
+          } else {
+            _cours.addAll(ids);
+          }
+        }),
+      ),
+      if (!aucunChoisi)
+        for (final source in cours)
+          _ChoixLigne(
+            coche: _cours.contains(source.id),
+            indente: true,
+            titre: source.title,
+            sousTitre: '≈ ${durees[source.id] ?? 20} min de révision',
+            onTap: () => setState(() {
+              if (!_cours.remove(source.id)) _cours.add(source.id);
+            }),
+          ),
+    ];
   }
 
   Widget _etape3(AppState app) {
@@ -1481,9 +1498,13 @@ class _ChoixLigne extends StatelessWidget {
     required this.titre,
     required this.sousTitre,
     required this.onTap,
+    this.partiel = false,
+    this.indente = false,
   });
 
   final bool coche;
+  final bool partiel;
+  final bool indente;
   final String titre;
   final String sousTitre;
   final VoidCallback onTap;
@@ -1495,15 +1516,24 @@ class _ChoixLigne extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: EdgeInsets.fromLTRB(
+            indente ? 34 : 12,
+            indente ? 6 : 8,
+            12,
+            indente ? 6 : 8,
+          ),
           child: Row(
             children: [
               Icon(
-                coche
-                    ? Icons.check_box_rounded
-                    : Icons.check_box_outline_blank_rounded,
-                size: 21,
-                color: coche ? MnemoColors.primary : MnemoColors.textMuted,
+                partiel
+                    ? Icons.indeterminate_check_box_rounded
+                    : coche
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                size: indente ? 19 : 21,
+                color: coche || partiel
+                    ? MnemoColors.primary
+                    : MnemoColors.textMuted,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1514,9 +1544,9 @@ class _ChoixLigne extends StatelessWidget {
                       titre,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                      style: TextStyle(
+                        fontSize: indente ? 12.5 : 13.5,
+                        fontWeight: indente ? FontWeight.w500 : FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 1),

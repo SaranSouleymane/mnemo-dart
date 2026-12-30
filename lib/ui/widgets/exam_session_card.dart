@@ -33,11 +33,23 @@ class ExamSessionCard extends StatelessWidget {
         cours.courseId: app.readingFor(cours.courseId)?.fraction ?? 0,
     };
     final (lu, besoin) = session.progression(fractions);
-    final progress = besoin == 0 ? 0.0 : (lu / besoin).clamp(0.0, 1.0).toDouble();
     final aujourdHui = dayKey(DateTime.now());
+    final estPasse = session.date.compareTo(aujourdHui) < 0;
+    final estAujourdHui = session.date == aujourdHui;
     final terminee = session.estTerminee;
-    final enRetard = !terminee && session.date.compareTo(aujourdHui) < 0;
-    final commencee = !terminee && (lu > 0 || session.statut == 'partielle');
+    final enRetard = !terminee && estPasse;
+    // Une session à venir n'est jamais « en cours », même si certains de ses
+    // cours ont déjà été lus auparavant.
+    final commencee =
+        !terminee &&
+        estAujourdHui &&
+        (lu > 0 || session.statut == 'partielle');
+    final (luAffiche, _) = session.progression(
+      estPasse || estAujourdHui ? fractions : const {},
+    );
+    final progress = besoin == 0
+        ? 0.0
+        : (luAffiche / besoin).clamp(0.0, 1.0).toDouble();
 
     final Color accent;
     final Color fond;
@@ -160,11 +172,11 @@ class _CourseLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titre = source?.title ?? 'Cours supprimé';
+    final pourcent = (fraction * 100).round().clamp(0, 99);
     final details = [
       '${cours.heureDebut} – ${cours.heureFin}',
       '${cours.dureeMinutes} min',
-      if (!cours.estLu && fraction > 0)
-        'lu à ${(fraction * 100).round().clamp(0, 99)} %',
+      if (!cours.estLu && pourcent > 0) 'lu à $pourcent %',
     ].join(' · ');
     return InkWell(
       onTap: source == null ? null : onTap,
