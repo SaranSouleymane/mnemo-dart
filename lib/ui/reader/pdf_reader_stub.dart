@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 
+import 'pdf_reader_controller.dart';
+
 class LocalPdfView extends StatelessWidget {
-  const LocalPdfView({super.key, required this.path, this.onProgress});
+  const LocalPdfView({
+    super.key,
+    required this.path,
+    required this.controller,
+    this.onFlashcard,
+    this.onProgress,
+  });
 
   final String path;
+  final PdfReaderController controller;
+  final void Function(String texte)? onFlashcard;
   final void Function(int page, int pages)? onProgress;
 
   @override

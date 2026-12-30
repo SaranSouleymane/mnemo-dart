@@ -4,16 +4,22 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../models/source.dart';
+import '../../models/study_set.dart';
+import '../../services/chunked_generation.dart';
 import '../../services/document_parser.dart';
+import '../../services/generation_parser.dart';
 import '../../services/minuteur_etude.dart';
 import '../../services/source_file_store.dart';
 import '../../state/app_state.dart';
 import '../lecture_prompt.dart';
+import '../preview_screen.dart';
 import '../widgets/common.dart';
 import 'office_reader.dart';
 import 'pdf_reader.dart';
+import 'pdf_reader_controller.dart';
 
 class SourceReaderScreen extends StatefulWidget {
   const SourceReaderScreen({super.key, required this.sourceId});
@@ -30,6 +36,17 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
   bool _minuteurDemarre = false;
   MinuteurEtude? _minuteur;
 
+  final PdfReaderController _pdf = PdfReaderController();
+  bool _fermetureAutorisee = false;
+  bool _dialogueSortieOuvert = false;
+  bool _generationEnCours = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pdf.addListener(_rafraichir);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -43,8 +60,14 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     });
   }
 
+  void _rafraichir() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _pdf.removeListener(_rafraichir);
+    _pdf.dispose();
     final minuteur = _minuteur;
     _minuteur = null;
     if (minuteur != null) unawaited(minuteur.arreter());
@@ -77,6 +100,161 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     await proposerSuiteApresLecture(context, widget.sourceId);
   }
 
+  Future<void> _demanderSortie() async {
+    if (_dialogueSortieOuvert) return;
+    _dialogueSortieOuvert = true;
+    try {
+      final choix = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Enregistrer les modifications ?'),
+          content: const Text(
+            'Ce document contient des surlignages ou des soulignages qui '
+            'n\'ont pas encore été enregistrés.',
+            style: TextStyle(height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'rester'),
+              child: const Text('Rester'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'ignorer'),
+              child: const Text('Ne pas enregistrer'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, 'enregistrer'),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choix == null || choix == 'rester') return;
+      if (choix == 'enregistrer') {
+        final ok = await _pdf.enregistrer();
+        if (!mounted) return;
+        if (!ok) {
+          showToast(context, 'Impossible d\'enregistrer les modifications.');
+          return;
+        }
+      }
+      await _quitter();
+    } finally {
+      _dialogueSortieOuvert = false;
+    }
+  }
+
+  Future<void> _quitter() async {
+    setState(() => _fermetureAutorisee = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Envoie le passage sélectionné au serveur pour générer des flashcards.
+  Future<void> _flashcardsDepuisSelection(
+    SourceDoc source,
+    String extrait,
+  ) async {
+    if (_generationEnCours) return;
+    final texte = extrait.trim();
+    if (texte.length < 30) {
+      showToast(
+        context,
+        'Sélectionne un passage un peu plus long (30 caractères minimum).',
+      );
+      return;
+    }
+    final app = context.read<AppState>();
+    final api = app.api;
+    if (api == null) {
+      showToast(context, 'Session expirée. Saisis à nouveau ton code d\'accès.');
+      await app.lock();
+      return;
+    }
+    final nombre = (texte.length / 300).ceil().clamp(3, 10);
+    setState(() => _generationEnCours = true);
+    try {
+      final result = ChunkedGeneration.necessaire(texte)
+          ? await ChunkedGeneration.lancer(
+              api: api,
+              kind: StudyKind.flashcards,
+              title: source.title,
+              sourceText: texte,
+              difficulty: 'moyen',
+              count: nombre,
+              quizTypes: const ['unique', 'multiple', 'vrai_faux'],
+            )
+          : await api.generate(
+              kind: StudyKind.flashcards,
+              title: source.title,
+              sourceText: texte,
+              difficulty: 'moyen',
+              count: nombre,
+            );
+      app.noteQuota(result.quota);
+      final sujet =
+          source.subject.trim().isEmpty ? 'Général' : source.subject.trim();
+      final set = GenerationParser.parse(
+        result: result,
+        subject: sujet,
+        difficulty: 'moyen',
+        sourceId: source.id,
+        fallbackTitle: source.title,
+      );
+      if (!mounted) return;
+      setState(() => _generationEnCours = false);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PreviewScreen(
+            set: set,
+            note: result.redactions > 0
+                ? '${result.redactions} information${result.redactions > 1 ? 's' : ''} personnelle'
+                    '${result.redactions > 1 ? 's ont' : ' a'} été retirée'
+                    '${result.redactions > 1 ? 's' : ''} avant l\'analyse.'
+                : null,
+          ),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _generationEnCours = false);
+      if (error.isAuthError) {
+        Navigator.maybeOf(context, rootNavigator: true)
+            ?.popUntil((route) => route.isFirst);
+        await app.lock();
+        return;
+      }
+      await _afficherErreurFlashcards(error.message);
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      setState(() => _generationEnCours = false);
+      await _afficherErreurFlashcards(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _generationEnCours = false);
+      await _afficherErreurFlashcards(
+        'La génération a échoué. Réessaie dans un instant.',
+      );
+    }
+  }
+
+  Future<void> _afficherErreurFlashcards(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Flashcards non générées'),
+        content: Text(message, style: const TextStyle(height: 1.5)),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -88,10 +266,25 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     }
     final hasFile = sourceFileExists(source.filePath);
     if (source.origin == 'pdf' && hasFile) {
-      return _scaffold(source, LocalPdfView(path: source.filePath!));
+      return _scaffold(
+        source,
+        LocalPdfView(
+          path: source.filePath!,
+          controller: _pdf,
+          onFlashcard: (texte) => _flashcardsDepuisSelection(source, texte),
+        ),
+      );
     }
-    if (officeReaderSupported && hasFile && (source.origin == 'docx' || source.origin == 'pptx')) {
-      return _scaffold(source, _OfficeFileView(source: source));
+    if (officeReaderSupported &&
+        hasFile &&
+        (source.origin == 'docx' || source.origin == 'pptx')) {
+      return _scaffold(
+        source,
+        _OfficeFileView(
+          source: source,
+          onFlashcard: (texte) => _flashcardsDepuisSelection(source, texte),
+        ),
+      );
     }
     _document ??= _load(source, hasFile);
     return _scaffold(
@@ -118,36 +311,117 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
   Widget _scaffold(SourceDoc source, Widget body) {
     final app = context.watch<AppState>();
     final lu = (app.readingFor(source.id)?.fraction ?? 0) >= 0.99;
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(source.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (source.fileName != null)
-              Text(
-                source.fileName!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  color: MnemoColors.textMuted,
+    final lecteurPdf =
+        source.origin == 'pdf' && sourceFileExists(source.filePath);
+    final modifsPdf = lecteurPdf && _pdf.modifsNonEnregistrees;
+    final marquerLuActif = !modifsPdf && !_generationEnCours;
+    return PopScope(
+      canPop: (!modifsPdf || _fermetureAutorisee) && !_generationEnCours,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || _fermetureAutorisee) return;
+        if (_generationEnCours) {
+          showToast(context, 'Génération en cours : patiente un instant.');
+          return;
+        }
+        if (modifsPdf) unawaited(_demanderSortie());
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(source.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (source.fileName != null)
+                Text(
+                  source.fileName!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: MnemoColors.textMuted,
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            if (lecteurPdf)
+              IconButton(
+                onPressed: _pdf.basculerOutils,
+                tooltip: _pdf.outilsVisibles
+                    ? 'Masquer la barre d\'outils'
+                    : 'Afficher la barre d\'outils',
+                icon: Badge(
+                  isLabelVisible: modifsPdf && !_pdf.outilsVisibles,
+                  backgroundColor: MnemoColors.sand,
+                  smallSize: 8,
+                  child: Icon(
+                    _pdf.outilsVisibles
+                        ? Icons.brush_rounded
+                        : Icons.brush_outlined,
+                    color: _pdf.outilsVisibles
+                        ? MnemoColors.primary
+                        : MnemoColors.textMuted,
+                  ),
                 ),
               ),
+            IconButton(
+              onPressed: marquerLuActif ? _marquerLu : null,
+              tooltip: modifsPdf
+                  ? 'Enregistre d\'abord les annotations'
+                  : lu
+                      ? 'Cours lu'
+                      : 'Marquer comme lu',
+              icon: Icon(
+                lu
+                    ? Icons.check_circle_rounded
+                    : Icons.check_circle_outline_rounded,
+                color: marquerLuActif
+                    ? (lu ? MnemoColors.success : MnemoColors.textMuted)
+                    : MnemoColors.textMuted.withValues(alpha: 0.4),
+              ),
+            ),
           ],
         ),
-        actions: [
-          IconButton(
-            onPressed: _marquerLu,
-            tooltip: lu ? 'Cours lu' : 'Marquer comme lu',
-            icon: Icon(
-              lu ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
-              color: lu ? MnemoColors.success : MnemoColors.textMuted,
-            ),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(child: body),
+              if (_generationEnCours)
+                Positioned.fill(
+                  child: AbsorbPointer(
+                    child: ColoredBox(
+                      color: MnemoColors.background.withValues(alpha: 0.9),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: CircularProgressIndicator(strokeWidth: 2.6),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Création des flashcards…',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Le passage sélectionné est envoyé à l\'IA.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
-      body: SafeArea(child: body),
     );
   }
 
@@ -169,9 +443,13 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
 }
 
 class _OfficeFileView extends StatefulWidget {
-  const _OfficeFileView({required this.source});
+  const _OfficeFileView({
+    required this.source,
+    required this.onFlashcard,
+  });
 
   final SourceDoc source;
+  final void Function(String texte) onFlashcard;
 
   @override
   State<_OfficeFileView> createState() => _OfficeFileViewState();
@@ -197,6 +475,7 @@ class _OfficeFileViewState extends State<_OfficeFileView> {
           fileName: widget.source.fileName ?? widget.source.title,
           bytes: bytes,
           dark: Theme.of(context).brightness == Brightness.dark,
+          onFlashcard: widget.onFlashcard,
           fallback: _textFallback(widget.source),
         );
       },

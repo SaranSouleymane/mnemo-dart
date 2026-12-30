@@ -13,6 +13,7 @@ class OfficeReader extends StatelessWidget {
     required this.bytes,
     required this.fallback,
     this.dark = false,
+    this.onFlashcard,
   });
 
   final String asset;
@@ -20,6 +21,7 @@ class OfficeReader extends StatelessWidget {
   final Uint8List bytes;
   final Widget fallback;
   final bool dark;
+  final void Function(String texte)? onFlashcard;
 
   @override
   Widget build(BuildContext context) => fallback;

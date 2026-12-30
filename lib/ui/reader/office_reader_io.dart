@@ -32,7 +32,7 @@ html[data-theme="sombre"],html[data-theme="dark"]{
   --surface2:#1E2B26;--ink:#E9F1ED;--muted:#98A8A1;--line:#2A3833;
   --accent:#3FA88F;--accent-ink:#08110E;--mark:#5C4720;--mark-on:#C69A4B;
 }
-#editeur,#onglet-carte,#panneau-carte,#carte{display:none!important;}
+#editeur,#onglet-carte,#panneau-carte{display:none!important;}
 ''';
 
 const String _slidesThemeCss = '''
@@ -48,6 +48,71 @@ html[data-theme="sombre"]{
 }
 ''';
 
+/// Bouton flottant « Flashcard IA » ajouté au lecteur PowerPoint quand un
+/// passage est sélectionné (son interface ne propose que « Copier »).
+const String _scriptSelectionPptx = r'''
+(function(){
+  if (window.__mnemoSelection) return;
+  window.__mnemoSelection = true;
+  var style = document.createElement('style');
+  style.textContent =
+    '#mnemo-flashcard{position:fixed;left:50%;bottom:168px;transform:translateX(-50%);' +
+    'z-index:2147483000;display:none;align-items:center;gap:6px;padding:9px 14px;border:0;' +
+    'border-radius:999px;background:var(--color-accent,#166B5A);color:var(--color-accent-ink,#fff);' +
+    'font:600 13px/1.2 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.28);' +
+    'cursor:pointer;white-space:nowrap}' +
+    '#mnemo-flashcard svg{width:16px;height:16px;flex:none}';
+  document.head.appendChild(style);
+  var bouton = document.createElement('button');
+  bouton.id = 'mnemo-flashcard';
+  bouton.type = 'button';
+  bouton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path></svg>' +
+    '<span>Flashcard IA</span>';
+  document.body.appendChild(bouton);
+  var dernier = '';
+  var minuteur = null;
+  function selection() {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return '';
+    var root = document.getElementById('root');
+    if (!root || !sel.anchorNode || !root.contains(sel.anchorNode)) return '';
+    return String(sel.toString() || '').replace(/\s+/g, ' ').trim();
+  }
+  function afficher(visible) { bouton.style.display = visible ? 'inline-flex' : 'none'; }
+  function maj() {
+    var texte = selection();
+    if (texte.length >= 2) {
+      if (minuteur) { clearTimeout(minuteur); minuteur = null; }
+      dernier = texte;
+      afficher(true);
+    } else if (dernier) {
+      if (minuteur) clearTimeout(minuteur);
+      minuteur = setTimeout(function(){
+        minuteur = null;
+        if (selection().length >= 2) return;
+        dernier = '';
+        afficher(false);
+      }, 450);
+    }
+  }
+  function envoyer(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    var texte = selection() || dernier;
+    if (!texte) return;
+    try { console.log('ARDOISE:' + JSON.stringify({type:'carte', texte: texte})); } catch (err) {}
+    try { window.getSelection().removeAllRanges(); } catch (err) {}
+    dernier = '';
+    afficher(false);
+  }
+  bouton.addEventListener('pointerdown', envoyer);
+  bouton.addEventListener('touchstart', envoyer, {passive:false});
+  bouton.addEventListener('click', envoyer);
+  document.addEventListener('selectionchange', maj);
+  maj();
+})();
+''';
+
 /// Affiche un .docx ou un .pptx avec le même lecteur hors-ligne que Memora :
 /// une page HTML autonome (mammoth / rendu pptx embarqués) chargée depuis les
 /// assets, alimentée en base64 via `window.ardoise`.
@@ -59,6 +124,7 @@ class OfficeReader extends StatefulWidget {
     required this.bytes,
     required this.fallback,
     this.dark = false,
+    this.onFlashcard,
   });
 
   /// `assets/readers/docx.html` ou `assets/readers/pptx.html`.
@@ -69,6 +135,9 @@ class OfficeReader extends StatefulWidget {
   /// Affiché si le lecteur n'arrive pas à démarrer.
   final Widget fallback;
   final bool dark;
+
+  /// Reçoit le passage sélectionné pour générer des flashcards avec l'IA.
+  final void Function(String texte)? onFlashcard;
 
   @override
   State<OfficeReader> createState() => _OfficeReaderState();
@@ -86,6 +155,7 @@ class _OfficeReaderState extends State<OfficeReader> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setOnConsoleMessage(_surConsole)
       ..setBackgroundColor(
         widget.dark ? const Color(0xFF0B120F) : const Color(0xFFF0F2EF),
       )
@@ -99,6 +169,23 @@ class _OfficeReaderState extends State<OfficeReader> {
         ),
       );
     _start();
+  }
+
+  /// Le lecteur HTML signale la sélection par `ARDOISE:{"type":"carte",…}`.
+  void _surConsole(JavaScriptConsoleMessage message) {
+    const prefixe = 'ARDOISE:';
+    final texte = message.message;
+    if (!texte.startsWith(prefixe)) return;
+    try {
+      final data = jsonDecode(texte.substring(prefixe.length));
+      if (data is! Map || data['type'] != 'carte') return;
+      final selection = (data['texte'] as String?)?.trim() ?? '';
+      if (selection.isEmpty) return;
+      try {
+        _controller.runJavaScript('window.getSelection().removeAllRanges();');
+      } catch (_) {}
+      widget.onFlashcard?.call(selection);
+    } catch (_) {}
   }
 
   Future<void> _start() async {
@@ -143,9 +230,8 @@ class _OfficeReaderState extends State<OfficeReader> {
   }
 
   Future<void> _injectTheme() async {
-    final css = widget.asset.contains('pptx')
-        ? _slidesThemeCss
-        : _mammothThemeCss;
+    final pptx = widget.asset.contains('pptx');
+    final css = pptx ? _slidesThemeCss : _mammothThemeCss;
     try {
       await _controller.runJavaScript('''
 (function(){
@@ -154,6 +240,16 @@ class _OfficeReaderState extends State<OfficeReader> {
   document.head.appendChild(style);
 })();
 ''');
+      if (pptx) {
+        await _controller.runJavaScript(_scriptSelectionPptx);
+      } else {
+        await _controller.runJavaScript('''
+(function(){
+  var bouton = document.getElementById('carte');
+  if (bouton) bouton.textContent = 'Flashcard IA';
+})();
+''');
+      }
     } catch (_) {}
   }
 
