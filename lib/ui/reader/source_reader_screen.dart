@@ -132,11 +132,7 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
       if (!mounted || choix == null || choix == 'rester') return;
       if (choix == 'enregistrer') {
         final ok = await _pdf.enregistrer();
-        if (!mounted) return;
-        if (!ok) {
-          showToast(context, 'Impossible d\'enregistrer les modifications.');
-          return;
-        }
+        if (!mounted || !ok) return;
       }
       await _quitter();
     } finally {
