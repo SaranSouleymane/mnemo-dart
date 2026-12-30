@@ -286,6 +286,14 @@ class ExamScheduler {
     for (final s in conservees) {
       if (s.numero >= numero) numero = s.numero + 1;
     }
+    // Les passes déjà planifiées gardent leur identifiant ; les nouvelles
+    // reçoivent des numéros à la suite pour ne jamais fusionner avec elles.
+    var passageSuivant = 0;
+    for (final s in conservees) {
+      for (final c in s.cours) {
+        if (c.passage >= passageSuivant) passageSuivant = c.passage + 1;
+      }
+    }
 
     final nbJours = jours.length;
     final nbRev = estimation.nbJoursRevision;
@@ -310,7 +318,7 @@ class ExamScheduler {
             duree: blocs[i % blocs.length],
             jour: positions[i],
             ordreCours: ordre,
-            passage: i,
+            passage: passageSuivant + (i ~/ blocs.length),
           ));
         }
       }
@@ -393,7 +401,7 @@ class ExamScheduler {
             duree: part,
             jour: 0,
             ordreCours: passages.length,
-            passage: 0,
+            passage: passageSuivant + 100000 + numeroRevision,
           ));
           utilise += part;
         }
@@ -403,7 +411,7 @@ class ExamScheduler {
             duree: part,
             jour: 0,
             ordreCours: 0,
-            passage: 0,
+            passage: passageSuivant + 100000 + numeroRevision,
           ));
         }
         final faites = _construireSessionsDuJour(
@@ -507,6 +515,7 @@ class ExamScheduler {
           heureFin: texteHeure(fin),
           dureeMinutes: passage.duree,
           ordre: cours.length + 1,
+          passage: passage.passage,
         ));
         heure = fin;
       }
@@ -559,52 +568,262 @@ class ExamScheduler {
       session.statut != 'a_faire' ||
       session.cours.any((c) => c.statut == 'lu' || c.tempsLuMinutes > 0);
 
-  /// Marque les blocs d'un cours comme lus quand sa lecture atteint 80 %,
-  /// puis met à jour le statut des sessions concernées.
-  static Exam appliquerProgressionLecture(
-    Exam exam,
-    String courseId,
-    double fraction,
-  ) {
-    if (fraction < seuilLectureFait / 100) return exam;
-    if (!exam.courseIds.contains(courseId)) return exam;
-    var change = false;
+  /// Crédite [minutes] d'étude du cours aux blocs des sessions du planning.
+  ///
+  /// Seule la passe en cours (la plus ancienne passe non terminée dont la
+  /// première séance est arrivée) reçoit du temps : les répétitions prévues
+  /// les jours suivants restent « à faire » tant que leur jour n'est pas venu.
+  /// Un bloc est marqué lu à [seuilLectureFait] % de sa durée ; l'excédent
+  /// passe aux blocs suivants de la même passe, puis à la passe suivante si
+  /// elle est déjà due.
+  static Exam crediterEtude(
+    Exam exam, {
+    required String courseId,
+    required double minutes,
+    required int dureeCours,
+    required DateTime aujourdHui,
+  }) {
+    if (minutes <= 0) return exam;
+    final passes = _passesDuCours(exam, courseId, dureeCours);
+    if (passes.isEmpty) return exam;
+    final jour = dayKey(aujourdHui);
+    final sessions = [
+      for (final s in exam.sessions) s.copyWith(cours: [...s.cours]),
+    ];
+    SessionCours lire(_BlocRef ref) =>
+        sessions[ref.sessionIndex].cours[ref.blocIndex];
+    final touchees = <int>{};
+    void ecrire(_BlocRef ref, SessionCours bloc) {
+      sessions[ref.sessionIndex].cours[ref.blocIndex] = bloc;
+      touchees.add(ref.sessionIndex);
+    }
+
+    var restant = minutes;
+    while (restant > 1e-9) {
+      _PasseCours? cible;
+      for (final passe in passes) {
+        if (passe.terminee(lire)) continue;
+        // Les passes sont ordonnées dans le temps : si celle-ci n'est pas
+        // encore arrivée, les suivantes non plus.
+        if (passe.debut.compareTo(jour) > 0) break;
+        cible = passe;
+        break;
+      }
+      if (cible == null) break;
+      for (final ref in cible.blocs) {
+        final bloc = lire(ref);
+        if (bloc.statut == 'lu') continue;
+        final objectif = bloc.dureeMinutes * seuilLectureFait / 100;
+        final manque = objectif - bloc.tempsLuMinutes;
+        if (manque <= 1e-9) {
+          ecrire(
+            ref,
+            bloc.copyWith(
+              statut: 'lu',
+              tempsLuMinutes: bloc.dureeMinutes.toDouble(),
+            ),
+          );
+          continue;
+        }
+        final prendre = math.min(restant, manque);
+        final temps = bloc.tempsLuMinutes + prendre;
+        restant -= prendre;
+        if (temps + 1e-6 >= objectif) {
+          ecrire(
+            ref,
+            bloc.copyWith(
+              statut: 'lu',
+              tempsLuMinutes: bloc.dureeMinutes.toDouble(),
+            ),
+          );
+        } else {
+          ecrire(ref, bloc.copyWith(tempsLuMinutes: temps));
+        }
+        if (restant <= 1e-9) break;
+      }
+      if (!cible.terminee(lire)) break;
+    }
+    if (touchees.isEmpty) return exam;
+    _recalculerStatuts(sessions, touchees);
+    return exam.copyWith(sessions: sessions);
+  }
+
+  /// Termine d'un coup la passe en cours du cours (bouton « Marquer comme
+  /// lu ») : ses blocs deviennent lus, les répétitions suivantes restent à
+  /// faire.
+  static Exam terminerPasseDue(
+    Exam exam, {
+    required String courseId,
+    required int dureeCours,
+    required DateTime aujourdHui,
+  }) {
+    final passes = _passesDuCours(exam, courseId, dureeCours);
+    if (passes.isEmpty) return exam;
+    final jour = dayKey(aujourdHui);
+    final sessions = [
+      for (final s in exam.sessions) s.copyWith(cours: [...s.cours]),
+    ];
+    SessionCours lire(_BlocRef ref) =>
+        sessions[ref.sessionIndex].cours[ref.blocIndex];
+    final touchees = <int>{};
+    for (final passe in passes) {
+      if (passe.terminee(lire)) continue;
+      if (passe.debut.compareTo(jour) > 0) break;
+      for (final ref in passe.blocs) {
+        final bloc = lire(ref);
+        if (bloc.statut == 'lu') continue;
+        sessions[ref.sessionIndex].cours[ref.blocIndex] = bloc.copyWith(
+          statut: 'lu',
+          tempsLuMinutes: bloc.dureeMinutes.toDouble(),
+        );
+        touchees.add(ref.sessionIndex);
+      }
+      break;
+    }
+    if (touchees.isEmpty) return exam;
+    _recalculerStatuts(sessions, touchees);
+    return exam.copyWith(sessions: sessions);
+  }
+
+  /// Remet « à faire » les blocs des sessions à venir. Corrige les plannings
+  /// où la lecture d'un cours cochait d'avance toutes ses répétitions.
+  static Exam reinitialiserFutur(Exam exam, {required DateTime aujourdHui}) {
+    final jour = dayKey(aujourdHui);
+    var modifie = false;
     final sessions = <SessionRevision>[];
     for (final session in exam.sessions) {
-      if (sessionsAnnulees.contains(session.statut)) {
+      if (sessionsAnnulees.contains(session.statut) ||
+          session.date.compareTo(jour) <= 0) {
         sessions.add(session);
         continue;
       }
-      var modifie = false;
+      var change = false;
       final cours = <SessionCours>[];
       for (final c in session.cours) {
-        if (c.courseId == courseId && c.statut != 'annule' && c.statut != 'lu') {
-          cours.add(c.copyWith(statut: 'lu', tempsLuMinutes: c.dureeMinutes));
-          modifie = true;
+        if (c.statut == 'lu' || c.tempsLuMinutes > 0) {
+          cours.add(c.copyWith(statut: 'a_faire', tempsLuMinutes: 0));
+          change = true;
         } else {
           cours.add(c);
         }
       }
-      if (!modifie) {
+      if (!change) {
         sessions.add(session);
         continue;
       }
-      change = true;
-      final actifs = cours.where((c) => c.statut != 'annule').toList();
-      final tousLus = actifs.isNotEmpty && actifs.every((c) => c.statut == 'lu');
-      final certainsLus = actifs.any(
+      modifie = true;
+      sessions.add(session.copyWith(cours: cours, statut: 'a_faire'));
+    }
+    return modifie ? exam.copyWith(sessions: sessions) : exam;
+  }
+
+  static void _recalculerStatuts(
+    List<SessionRevision> sessions,
+    Set<int> touchees,
+  ) {
+    for (final index in touchees) {
+      final session = sessions[index];
+      final actifs = session.cours.where((c) => c.statut != 'annule').toList();
+      if (actifs.isEmpty) continue;
+      final tousLus = actifs.every((c) => c.statut == 'lu');
+      final certains = actifs.any(
         (c) => c.statut == 'lu' || c.tempsLuMinutes > 0,
       );
-      String statut = session.statut;
-      if (tousLus) {
-        statut = 'faite';
-      } else if (certainsLus) {
-        statut = 'partielle';
+      final statut = tousLus
+          ? 'faite'
+          : certains
+              ? 'partielle'
+              : 'a_faire';
+      if (statut != session.statut) {
+        sessions[index] = session.copyWith(statut: statut);
       }
-      sessions.add(session.copyWith(cours: cours, statut: statut));
     }
-    return change ? exam.copyWith(sessions: sessions) : exam;
   }
+
+  /// Regroupe les blocs du cours en passes (une lecture complète du cours),
+  /// dans l'ordre chronologique. Les plannings récents portent l'identifiant
+  /// de passe ; les anciens sont regroupés par durée cumulée.
+  static List<_PasseCours> _passesDuCours(
+    Exam exam,
+    String courseId,
+    int dureeCours,
+  ) {
+    final refs = <_BlocRef>[];
+    for (var s = 0; s < exam.sessions.length; s++) {
+      final session = exam.sessions[s];
+      if (sessionsAnnulees.contains(session.statut)) continue;
+      for (var b = 0; b < session.cours.length; b++) {
+        final bloc = session.cours[b];
+        if (bloc.courseId != courseId || bloc.statut == 'annule') continue;
+        refs.add(_BlocRef(s, b, session));
+      }
+    }
+    if (refs.isEmpty) return const [];
+    refs.sort((a, b) {
+      final parDate = a.session.date.compareTo(b.session.date);
+      if (parDate != 0) return parDate;
+      final blocA = a.session.cours[a.blocIndex];
+      final blocB = b.session.cours[b.blocIndex];
+      final parHeure = blocA.heureDebut.compareTo(blocB.heureDebut);
+      if (parHeure != 0) return parHeure;
+      final parNumero = a.session.numero.compareTo(b.session.numero);
+      if (parNumero != 0) return parNumero;
+      return blocA.ordre.compareTo(blocB.ordre);
+    });
+    final passes = <_PasseCours>[];
+    final parPassage = <int, _PasseCours>{};
+    var legacy = <_BlocRef>[];
+    var legacyDuree = 0;
+    void fermerLegacy() {
+      if (legacy.isEmpty) return;
+      passes.add(_PasseCours(legacy));
+      legacy = [];
+      legacyDuree = 0;
+    }
+
+    for (final ref in refs) {
+      final bloc = ref.session.cours[ref.blocIndex];
+      if (bloc.passage >= 0) {
+        fermerLegacy();
+        final existante = parPassage[bloc.passage];
+        if (existante != null) {
+          existante.blocs.add(ref);
+        } else {
+          final passe = _PasseCours([ref]);
+          parPassage[bloc.passage] = passe;
+          passes.add(passe);
+        }
+      } else if (ref.session.estRevisionGenerale) {
+        fermerLegacy();
+        passes.add(_PasseCours([ref]));
+      } else {
+        legacy.add(ref);
+        legacyDuree += bloc.dureeMinutes;
+        if (legacyDuree >= math.max(dureeCours, 1)) fermerLegacy();
+      }
+    }
+    fermerLegacy();
+    return passes;
+  }
+}
+
+class _BlocRef {
+  const _BlocRef(this.sessionIndex, this.blocIndex, this.session);
+
+  final int sessionIndex;
+  final int blocIndex;
+  final SessionRevision session;
+}
+
+class _PasseCours {
+  _PasseCours(this.blocs);
+
+  final List<_BlocRef> blocs;
+
+  String get debut => blocs.first.session.date;
+
+  bool terminee(SessionCours Function(_BlocRef) lire) =>
+      blocs.every((ref) => lire(ref).statut == 'lu');
 }
 
 class _Besoin {
@@ -634,6 +853,9 @@ class _Passage {
   final int duree;
   final int jour;
   final int ordreCours;
+
+  /// Identifiant de la passe : tous les blocs d'une même lecture complète du
+  /// cours partagent le même.
   final int passage;
 }
 

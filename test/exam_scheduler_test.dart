@@ -227,11 +227,11 @@ void main() {
     expect(duJour.single.statut, 'partielle');
   });
 
-  test('la lecture à 80 % coche les blocs du cours et met à jour la session', () {
+  test('lire un cours ne coche pas ses répétitions des jours suivants', () {
     final base = exam(
       start: today,
-      date: DateTime(2026, 3, 12),
-      courseIds: const ['a', 'b'],
+      date: DateTime(2026, 3, 13),
+      courseIds: const ['a'],
       sessions: [
         SessionRevision(
           date: '2026-03-10',
@@ -243,12 +243,279 @@ void main() {
               heureFin: '18:20',
               dureeMinutes: 20,
               ordre: 1,
+              passage: 0,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-11',
+          numero: 2,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 1,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-12',
+          numero: 3,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final apres1 = ExamScheduler.crediterEtude(
+      base,
+      courseId: 'a',
+      minutes: 10,
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(apres1.sessions.first.statut, 'partielle');
+    expect(apres1.sessions.first.cours.single.statut, 'a_faire');
+    expect(apres1.sessions.first.cours.single.tempsLuMinutes, 10);
+
+    // Seuil : 80 % de 20 min = 16 min.
+    final apres2 = ExamScheduler.crediterEtude(
+      apres1,
+      courseId: 'a',
+      minutes: 6.5,
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(apres2.sessions.first.statut, 'faite');
+    expect(apres2.sessions.first.cours.single.statut, 'lu');
+    expect(apres2.sessions.first.cours.single.tempsLuMinutes, 20);
+    expect(apres2.sessions[1].statut, 'a_faire');
+    expect(apres2.sessions[1].cours.single.statut, 'a_faire');
+    expect(apres2.sessions[1].cours.single.tempsLuMinutes, 0);
+    expect(apres2.sessions[2].cours.single.statut, 'a_faire');
+
+    // Le lendemain, la deuxième passe devient due.
+    final lendemain = ExamScheduler.crediterEtude(
+      apres2,
+      courseId: 'a',
+      minutes: 16,
+      dureeCours: 20,
+      aujourdHui: DateTime(2026, 3, 11),
+    );
+    expect(lendemain.sessions[1].statut, 'faite');
+    expect(lendemain.sessions[2].statut, 'a_faire');
+    expect(lendemain.sessions[2].cours.single.tempsLuMinutes, 0);
+  });
+
+  test('l\'excédent de temps passe aux blocs suivants puis à la passe due', () {
+    final base = exam(
+      start: today,
+      date: DateTime(2026, 3, 12),
+      courseIds: const ['a'],
+      sessions: [
+        SessionRevision(
+          date: '2026-03-10',
+          numero: 1,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 0,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-10',
+          numero: 2,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:30',
+              heureFin: '18:50',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 0,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-11',
+          numero: 3,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+    final apres = ExamScheduler.crediterEtude(
+      base,
+      courseId: 'a',
+      minutes: 32,
+      dureeCours: 40,
+      aujourdHui: today,
+    );
+    expect(apres.sessions[0].statut, 'faite');
+    expect(apres.sessions[1].statut, 'faite');
+    expect(apres.sessions[2].statut, 'a_faire');
+
+    final lendemain = ExamScheduler.crediterEtude(
+      apres,
+      courseId: 'a',
+      minutes: 40,
+      dureeCours: 40,
+      aujourdHui: DateTime(2026, 3, 11),
+    );
+    expect(lendemain.sessions[2].statut, 'faite');
+    expect(lendemain.sessions[2].cours.single.tempsLuMinutes, 20);
+  });
+
+  test('une passe dont le jour n\'est pas venu ne reçoit rien', () {
+    final base = exam(
+      start: today,
+      date: DateTime(2026, 3, 14),
+      courseIds: const ['a'],
+      sessions: [
+        SessionRevision(
+          date: '2026-03-12',
+          numero: 1,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    final apres = ExamScheduler.crediterEtude(
+      base,
+      courseId: 'a',
+      minutes: 40,
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(identical(apres, base), isTrue);
+    final termine = ExamScheduler.terminerPasseDue(
+      base,
+      courseId: 'a',
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(identical(termine, base), isTrue);
+    final horsCours = ExamScheduler.crediterEtude(
+      base,
+      courseId: 'z',
+      minutes: 40,
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(identical(horsCours, base), isTrue);
+  });
+
+  test('marquer comme lu termine la passe en cours sans les répétitions', () {
+    final base = exam(
+      start: today,
+      date: DateTime(2026, 3, 13),
+      courseIds: const ['a'],
+      sessions: [
+        SessionRevision(
+          date: '2026-03-10',
+          numero: 1,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 0,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-11',
+          numero: 2,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              passage: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+    final apres = ExamScheduler.terminerPasseDue(
+      base,
+      courseId: 'a',
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(apres.sessions.first.statut, 'faite');
+    expect(apres.sessions.first.cours.single.statut, 'lu');
+    expect(apres.sessions[1].statut, 'a_faire');
+    expect(apres.sessions[1].cours.single.statut, 'a_faire');
+    expect(apres.sessions[1].cours.single.tempsLuMinutes, 0);
+
+    final plusTard = ExamScheduler.terminerPasseDue(
+      apres,
+      courseId: 'a',
+      dureeCours: 20,
+      aujourdHui: DateTime(2026, 3, 11),
+    );
+    expect(plusTard.sessions[1].statut, 'faite');
+  });
+
+  test('un ancien planning sans identifiant de passe regroupe par durée', () {
+    final base = exam(
+      start: today,
+      date: DateTime(2026, 3, 12),
+      courseIds: const ['a'],
+      sessions: [
+        SessionRevision(
+          date: '2026-03-10',
+          numero: 1,
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:10',
+              dureeMinutes: 10,
+              ordre: 1,
             ),
             SessionCours(
-              courseId: 'b',
-              heureDebut: '18:20',
-              heureFin: '18:40',
-              dureeMinutes: 20,
+              courseId: 'a',
+              heureDebut: '18:10',
+              heureFin: '18:20',
+              dureeMinutes: 10,
               ordre: 2,
             ),
           ],
@@ -258,33 +525,108 @@ void main() {
           numero: 2,
           cours: const [
             SessionCours(
-              courseId: 'b',
+              courseId: 'a',
               heureDebut: '18:00',
-              heureFin: '18:20',
-              dureeMinutes: 20,
+              heureFin: '18:10',
+              dureeMinutes: 10,
               ordre: 1,
+            ),
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:10',
+              heureFin: '18:20',
+              dureeMinutes: 10,
+              ordre: 2,
             ),
           ],
         ),
       ],
     );
+    final apres = ExamScheduler.terminerPasseDue(
+      base,
+      courseId: 'a',
+      dureeCours: 20,
+      aujourdHui: today,
+    );
+    expect(apres.sessions.first.statut, 'faite');
+    expect(apres.sessions.last.statut, 'a_faire');
+    expect(
+      apres.sessions.last.cours.every((c) => c.statut == 'a_faire'),
+      isTrue,
+    );
+  });
 
-    final sousSeuil = ExamScheduler.appliquerProgressionLecture(base, 'a', 0.5);
-    expect(identical(sousSeuil, base), isTrue);
+  test('les blocs cochés d\'avance dans les sessions futures sont remis à faire', () {
+    final base = exam(
+      start: today,
+      date: DateTime(2026, 3, 12),
+      courseIds: const ['a'],
+      sessions: [
+        SessionRevision(
+          date: '2026-03-10',
+          numero: 1,
+          statut: 'faite',
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              statut: 'lu',
+              tempsLuMinutes: 20,
+              passage: 0,
+            ),
+          ],
+        ),
+        SessionRevision(
+          date: '2026-03-11',
+          numero: 2,
+          statut: 'faite',
+          cours: const [
+            SessionCours(
+              courseId: 'a',
+              heureDebut: '18:00',
+              heureFin: '18:20',
+              dureeMinutes: 20,
+              ordre: 1,
+              statut: 'lu',
+              tempsLuMinutes: 20,
+              passage: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+    final apres = ExamScheduler.reinitialiserFutur(base, aujourdHui: today);
+    expect(apres.sessions.first.statut, 'faite');
+    expect(apres.sessions.first.cours.single.statut, 'lu');
+    expect(apres.sessions.last.statut, 'a_faire');
+    expect(apres.sessions.last.cours.single.statut, 'a_faire');
+    expect(apres.sessions.last.cours.single.tempsLuMinutes, 0);
+    final apres2 = ExamScheduler.reinitialiserFutur(apres, aujourdHui: today);
+    expect(identical(apres2, apres), isTrue);
+  });
 
-    final apresA = ExamScheduler.appliquerProgressionLecture(base, 'a', 0.85);
-    expect(apresA.sessions.first.statut, 'partielle');
-    expect(apresA.sessions.first.cours.first.statut, 'lu');
-    expect(apresA.sessions.first.cours.first.tempsLuMinutes, 20);
-    expect(apresA.sessions.last.statut, 'a_faire');
-
-    final apresB = ExamScheduler.appliquerProgressionLecture(apresA, 'b', 0.8);
-    expect(apresB.sessions.first.statut, 'faite');
-    expect(apresB.sessions.first.estTerminee, isTrue);
-    expect(apresB.sessions.last.statut, 'faite');
-
-    final horsCours = ExamScheduler.appliquerProgressionLecture(apresB, 'z', 1);
-    expect(identical(horsCours, apresB), isTrue);
+  test('le plan généré distingue les passes d\'un même cours', () {
+    final target = exam(
+      start: today,
+      date: DateTime(2026, 3, 16),
+      courseIds: const ['a'],
+      dailyMinutes: 30,
+    );
+    final plan = ExamScheduler.genererPlan(
+      target,
+      dureesCours: const {'a': 30},
+      maintenant: today,
+    );
+    expect(plan.np, greaterThanOrEqualTo(2));
+    final blocs = [
+      for (final s in plan.sessions)
+        ...s.cours.where((c) => c.courseId == 'a'),
+    ];
+    expect(blocs.every((b) => b.passage >= 0), isTrue);
+    expect(blocs.map((b) => b.passage).toSet().length, blocs.length);
   });
 
   test('le budget réservé suit les jours réellement planifiés', () {

@@ -29,6 +29,7 @@ class SessionCours {
     this.statut = 'a_faire',
     this.tempsLuMinutes = 0,
     this.dejaRepousse = false,
+    this.passage = -1,
   });
 
   final String courseId;
@@ -37,8 +38,12 @@ class SessionCours {
   final int dureeMinutes;
   final int ordre;
   final String statut; // a_faire, lu, annule
-  final int tempsLuMinutes;
+  final double tempsLuMinutes;
   final bool dejaRepousse;
+
+  /// Passe (lecture complète du cours) à laquelle appartient ce bloc ;
+  /// -1 pour un planning créé avant ce champ.
+  final int passage;
 
   bool get estLu => statut == 'lu';
 
@@ -48,7 +53,7 @@ class SessionCours {
     int? dureeMinutes,
     int? ordre,
     String? statut,
-    int? tempsLuMinutes,
+    double? tempsLuMinutes,
     bool? dejaRepousse,
   }) {
     return SessionCours(
@@ -60,6 +65,7 @@ class SessionCours {
       statut: statut ?? this.statut,
       tempsLuMinutes: tempsLuMinutes ?? this.tempsLuMinutes,
       dejaRepousse: dejaRepousse ?? this.dejaRepousse,
+      passage: passage,
     );
   }
 
@@ -72,6 +78,7 @@ class SessionCours {
         'statut': statut,
         'tempsLuMinutes': tempsLuMinutes,
         'dejaRepousse': dejaRepousse,
+        'passage': passage,
       };
 
   factory SessionCours.fromMap(Map<String, Object?> map) => SessionCours(
@@ -81,8 +88,9 @@ class SessionCours {
         dureeMinutes: asInt(map['dureeMinutes']),
         ordre: asInt(map['ordre']),
         statut: (map['statut'] ?? 'a_faire').toString(),
-        tempsLuMinutes: asInt(map['tempsLuMinutes']),
+        tempsLuMinutes: asDouble(map['tempsLuMinutes']),
         dejaRepousse: asBool(map['dejaRepousse']),
+        passage: asInt(map['passage'], -1),
       );
 }
 
@@ -154,9 +162,9 @@ class SessionRevision {
     return '${_heureTexte(debut)} – ${_heureTexte(fin)}';
   }
 
-  /// Minutes lues et minutes prévues, en tenant compte de la progression de
-  /// lecture de chaque cours (0 à 1).
-  (int, int) progression(Map<String, double> fractions) {
+  /// Minutes lues et minutes prévues d'après le temps d'étude crédité à
+  /// chaque bloc (les répétitions non commencées restent à 0).
+  (int, int) progression() {
     var lu = 0.0;
     var besoin = 0;
     for (final c in cours) {
@@ -165,8 +173,7 @@ class SessionRevision {
       if (c.statut == 'lu') {
         lu += c.dureeMinutes;
       } else {
-        final f = (fractions[c.courseId] ?? 0).clamp(0.0, 1.0);
-        lu += math.min(c.dureeMinutes.toDouble(), c.dureeMinutes * f);
+        lu += math.min(c.dureeMinutes.toDouble(), c.tempsLuMinutes);
       }
     }
     return (lu.round(), besoin);

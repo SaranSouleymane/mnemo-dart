@@ -41,6 +41,7 @@ class AppState extends ChangeNotifier {
   static const _kReminderMinute = 'reminderMinute';
   static const _kNotifications = 'notificationsEnabled';
   static const _kThemeMode = 'themeMode';
+  static const _kPlanningPasses = 'planningPassesV2';
 
   SharedPreferences? _prefs;
   ApiClient? _api;
@@ -141,6 +142,7 @@ class AppState extends ChangeNotifier {
     progressEntries = rawProgress.map(SessionProgress.fromMap).toList();
     readingProgress = rawReading.map(ReadingProgress.fromMap).toList();
     await _migrerExamens();
+    await _corrigerPlanningAncien();
   }
 
   /// Un examen créé avant le planning par sessions n'a ni cours ni créneau :
@@ -178,6 +180,28 @@ class AppState extends ChangeNotifier {
       migrated.add(planned);
     }
     exams = migrated..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  /// Une ancienne version cochait toutes les répétitions futures d'un cours
+  /// dès qu'il était lu une fois : on remet les séances à venir au propre.
+  Future<void> _corrigerPlanningAncien() async {
+    final prefs = _prefs;
+    if (prefs == null || (prefs.getBool(_kPlanningPasses) ?? false)) return;
+    final today = dateOnly(DateTime.now());
+    var changed = false;
+    final updated = <Exam>[];
+    for (final exam in exams) {
+      final next = ExamScheduler.reinitialiserFutur(exam, aujourdHui: today);
+      if (!identical(next, exam)) {
+        await _db.put(_db.exams, next.id, next.toMap());
+        changed = true;
+      }
+      updated.add(next);
+    }
+    if (changed) {
+      exams = updated..sort((a, b) => a.date.compareTo(b.date));
+    }
+    await prefs.setBool(_kPlanningPasses, true);
   }
 
   Future<void> refreshData() async {
@@ -547,6 +571,7 @@ class AppState extends ChangeNotifier {
       updatedAt: DateTime.now(),
     );
     await _sauverLecture(updated);
+    await _crediterEtudeAuxExamens(sourceId, minutes);
     final avantTermine = avant >= ReadingProgress.seuil;
     return !avantTermine &&
         fraction >= ReadingProgress.seuil &&
@@ -559,9 +584,6 @@ class AppState extends ChangeNotifier {
       updated,
       ...readingProgress.where((item) => item.sourceId != updated.sourceId),
     ];
-    if (updated.fraction >= ReadingProgress.seuil) {
-      await _appliquerLectureAuxExamens(updated.sourceId, updated.fraction);
-    }
     notifyListeners();
   }
 
@@ -597,20 +619,24 @@ class AppState extends ChangeNotifier {
       updatedAt: DateTime.now(),
     );
     await _sauverLecture(updated);
+    await _terminerPasseDueAuxExamens(sourceId);
     return !(existing?.prompted ?? false);
   }
 
-  Future<void> _appliquerLectureAuxExamens(
-    String courseId,
-    double fraction,
-  ) async {
+  /// Chaque minute d'étude est créditée à la passe en cours du cours dans
+  /// chaque planning : les répétitions des jours suivants restent à faire.
+  Future<void> _crediterEtudeAuxExamens(String courseId, double minutes) async {
+    final duree = dureesEstimees[courseId] ?? 20;
+    final now = DateTime.now();
     var changed = false;
     final updated = <Exam>[];
     for (final exam in exams) {
-      final next = ExamScheduler.appliquerProgressionLecture(
+      final next = ExamScheduler.crediterEtude(
         exam,
-        courseId,
-        fraction,
+        courseId: courseId,
+        minutes: minutes,
+        dureeCours: duree,
+        aujourdHui: now,
       );
       if (!identical(next, exam)) {
         await _db.put(_db.exams, next.id, next.toMap());
@@ -620,6 +646,31 @@ class AppState extends ChangeNotifier {
     }
     if (changed) {
       exams = updated..sort((a, b) => a.date.compareTo(b.date));
+      notifyListeners();
+    }
+  }
+
+  Future<void> _terminerPasseDueAuxExamens(String courseId) async {
+    final duree = dureesEstimees[courseId] ?? 20;
+    final now = DateTime.now();
+    var changed = false;
+    final updated = <Exam>[];
+    for (final exam in exams) {
+      final next = ExamScheduler.terminerPasseDue(
+        exam,
+        courseId: courseId,
+        dureeCours: duree,
+        aujourdHui: now,
+      );
+      if (!identical(next, exam)) {
+        await _db.put(_db.exams, next.id, next.toMap());
+        changed = true;
+      }
+      updated.add(next);
+    }
+    if (changed) {
+      exams = updated..sort((a, b) => a.date.compareTo(b.date));
+      notifyListeners();
     }
   }
 

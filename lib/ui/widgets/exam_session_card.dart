@@ -28,28 +28,19 @@ class ExamSessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final actifs = session.coursActifs;
-    final fractions = <String, double>{
-      for (final cours in actifs)
-        cours.courseId: app.readingFor(cours.courseId)?.fraction ?? 0,
-    };
-    final (lu, besoin) = session.progression(fractions);
+    final (lu, besoin) = session.progression();
     final aujourdHui = dayKey(DateTime.now());
     final estPasse = session.date.compareTo(aujourdHui) < 0;
     final estAujourdHui = session.date == aujourdHui;
     final terminee = session.estTerminee;
     final enRetard = !terminee && estPasse;
-    // Une session à venir n'est jamais « en cours », même si certains de ses
-    // cours ont déjà été lus auparavant.
     final commencee =
         !terminee &&
         estAujourdHui &&
         (lu > 0 || session.statut == 'partielle');
-    final (luAffiche, _) = session.progression(
-      estPasse || estAujourdHui ? fractions : const {},
-    );
     final progress = besoin == 0
         ? 0.0
-        : (luAffiche / besoin).clamp(0.0, 1.0).toDouble();
+        : (lu / besoin).clamp(0.0, 1.0).toDouble();
 
     final Color accent;
     final Color fond;
@@ -144,7 +135,6 @@ class ExamSessionCard extends StatelessWidget {
               _CourseLine(
                 cours: cours,
                 source: app.sourceById(cours.courseId),
-                fraction: fractions[cours.courseId] ?? 0,
                 onTap: onOpenCourse == null
                     ? null
                     : () => onOpenCourse!(cours.courseId),
@@ -160,18 +150,21 @@ class _CourseLine extends StatelessWidget {
   const _CourseLine({
     required this.cours,
     required this.source,
-    required this.fraction,
     this.onTap,
   });
 
   final SessionCours cours;
   final SourceDoc? source;
-  final double fraction;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final titre = source?.title ?? 'Cours supprimé';
+    final fraction = cours.estLu
+        ? 1.0
+        : cours.dureeMinutes <= 0
+            ? 0.0
+            : (cours.tempsLuMinutes / cours.dureeMinutes).clamp(0.0, 1.0);
     final pourcent = (fraction * 100).round().clamp(0, 99);
     final details = [
       '${cours.heureDebut} – ${cours.heureFin}',
