@@ -911,11 +911,39 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addSet(StudySet set) async {
-    await _db.put(_db.sets, set.id, set.toMap());
-    sets = [set, ...sets.where((item) => item.id != set.id)]
+    final prepared = set.kind == StudyKind.flashcards &&
+            set.cards.length > maxCartesParPaquet
+        ? set.copyWith(cards: set.cards.take(maxCartesParPaquet).toList())
+        : set;
+    await _db.put(_db.sets, prepared.id, prepared.toMap());
+    sets = [prepared, ...sets.where((item) => item.id != prepared.id)]
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     await regeneratePlan();
     notifyListeners();
+  }
+
+  /// Ajoute des cartes à un paquet existant dans la limite de
+  /// [maxCartesParPaquet] ; retourne le nombre de cartes réellement ajoutées.
+  Future<int> ajouterCartesAuPaquet(
+    String setId,
+    List<FlashcardItem> cartes,
+  ) async {
+    final index = sets.indexWhere((set) => set.id == setId);
+    if (index == -1 || cartes.isEmpty) return 0;
+    final set = sets[index];
+    if (set.kind != StudyKind.flashcards) return 0;
+    final place = maxCartesParPaquet - set.cards.length;
+    if (place <= 0) return 0;
+    final ajoutees = cartes.take(place).toList();
+    final updated = set.copyWith(
+      cards: [...set.cards, ...ajoutees],
+      updatedAt: DateTime.now(),
+    );
+    sets[index] = updated;
+    await _db.put(_db.sets, updated.id, updated.toMap());
+    await regeneratePlan();
+    notifyListeners();
+    return ajoutees.length;
   }
 
   Future<void> deleteSet(String setId) async {

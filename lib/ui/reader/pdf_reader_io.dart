@@ -478,6 +478,8 @@ class _LocalPdfViewState extends State<LocalPdfView> {
 
   Widget _barreOutils() {
     final occupe = widget.controller.sauvegardeEnCours;
+    final marqueEnAttente = widget.controller.marqueEnAttente;
+    final enAttente = _modifs || marqueEnAttente;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       decoration: BoxDecoration(
@@ -514,10 +516,12 @@ class _LocalPdfViewState extends State<LocalPdfView> {
           const Spacer(),
           _boutil(
             Icons.save_rounded,
-            'Enregistrer les annotations',
+            marqueEnAttente
+                ? 'Enregistrer les modifications'
+                : 'Enregistrer les annotations',
             occupe ? null : () => widget.controller.enregistrer(),
-            couleur: _modifs ? MnemoColors.sandIcon : null,
-            fond: _modifs
+            couleur: enAttente ? MnemoColors.sandIcon : null,
+            fond: enAttente
                 ? MnemoColors.sand.withValues(alpha: 0.22)
                 : null,
           ),

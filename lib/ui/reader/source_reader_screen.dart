@@ -41,10 +41,15 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
   bool _dialogueSortieOuvert = false;
   bool _generationEnCours = false;
 
+  /// Intention de marquage « lu » non encore enregistrée (null = aucune).
+  /// Elle est enregistrée avec le document (bouton Enregistrer ou sortie).
+  bool? _marqueLocale;
+
   @override
   void initState() {
     super.initState();
     _pdf.addListener(_rafraichir);
+    _pdf.attacherApresEnregistrement(_apresEnregistrement);
   }
 
   @override
@@ -67,6 +72,7 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
   @override
   void dispose() {
     _pdf.removeListener(_rafraichir);
+    _pdf.attacherApresEnregistrement(null);
     _pdf.dispose();
     final minuteur = _minuteur;
     _minuteur = null;
@@ -79,18 +85,58 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     unawaited(_proposerSuite());
   }
 
-  Future<void> _marquerLu() async {
+  bool _luPersiste(AppState app) =>
+      (app.readingFor(widget.sourceId)?.fraction ?? 0) >= 0.99;
+
+  bool _marqueModifiee(AppState app) {
+    final locale = _marqueLocale;
+    return locale != null && locale != _luPersiste(app);
+  }
+
+  void _definirMarque(bool? valeur) {
+    if (!mounted) return;
+    setState(() => _marqueLocale = valeur);
+    _pdf.signalerMarqueEnAttente(valeur == true);
+  }
+
+  /// Bascule le marquage « lu » (non enregistré) : un second appui retire la
+  /// marque. Un marquage déjà enregistré ne se retire plus.
+  void _basculerMarque() {
     final app = context.read<AppState>();
-    final dejaLu = (app.readingFor(widget.sourceId)?.fraction ?? 0) >= 0.99;
-    if (dejaLu) {
+    if (_luPersiste(app)) {
       showToast(context, 'Ce cours est déjà marqué comme lu.');
       return;
     }
-    final aProposer = await app.marquerCoursLu(widget.sourceId);
+    final cible = !(_marqueLocale ?? false);
+    _definirMarque(cible ? true : null);
+    if (!cible) {
+      showToast(context, 'Marque « lu » retirée.');
+      return;
+    }
+    showToast(context, 'Marqué comme lu : enregistre pour confirmer.');
+    final lecture = app.readingFor(widget.sourceId);
+    if (lecture == null || !lecture.prompted) {
+      unawaited(_proposerSuite());
+    }
+  }
+
+  /// Appelé par le lecteur PDF après une sauvegarde réussie : le marquage
+  /// « lu » en attente fait partie de l'état du document enregistré.
+  Future<void> _apresEnregistrement(bool annotationsEnregistrees) =>
+      _enregistrerMarque(avecAnnotations: annotationsEnregistrees);
+
+  Future<void> _enregistrerMarque({required bool avecAnnotations}) async {
+    final marque = _marqueLocale;
+    if (marque == null || !mounted) return;
+    final app = context.read<AppState>();
+    _definirMarque(null);
+    if (marque) {
+      await app.marquerCoursLu(widget.sourceId);
+    }
     if (!mounted) return;
-    if (aProposer) {
-      await _proposerSuite();
-    } else {
+    if (avecAnnotations) {
+      showToast(context, 'Modifications enregistrées.');
+    } else if (marque) {
       showToast(context, 'Cours marqué comme lu.');
     }
   }
@@ -104,15 +150,21 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     if (_dialogueSortieOuvert) return;
     _dialogueSortieOuvert = true;
     try {
+      final app = context.read<AppState>();
+      final modifsPdf = _pdf.modifsNonEnregistrees;
+      final marque = _marqueModifiee(app);
+      final message = modifsPdf && marque
+          ? 'Ce document contient des surlignages ou des soulignements et un '
+              'marquage « lu » qui n\'ont pas encore été enregistrés.'
+          : marque
+              ? 'Le marquage « lu » de ce cours n\'a pas encore été enregistré.'
+              : 'Ce document contient des surlignages ou des soulignements qui '
+                  'n\'ont pas encore été enregistrés.';
       final choix = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Enregistrer les modifications ?'),
-          content: const Text(
-            'Ce document contient des surlignages ou des soulignages qui '
-            'n\'ont pas encore été enregistrés.',
-            style: TextStyle(height: 1.5),
-          ),
+          content: Text(message, style: const TextStyle(height: 1.5)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, 'rester'),
@@ -133,6 +185,8 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
       if (choix == 'enregistrer') {
         final ok = await _pdf.enregistrer();
         if (!mounted || !ok) return;
+      } else {
+        _definirMarque(null);
       }
       await _quitter();
     } finally {
@@ -199,18 +253,12 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
       );
       if (!mounted) return;
       setState(() => _generationEnCours = false);
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => PreviewScreen(
-            set: set,
-            note: result.redactions > 0
-                ? '${result.redactions} information${result.redactions > 1 ? 's' : ''} personnelle'
-                    '${result.redactions > 1 ? 's ont' : ' a'} été retirée'
-                    '${result.redactions > 1 ? 's' : ''} avant l\'analyse.'
-                : null,
-          ),
-        ),
-      );
+      final note = result.redactions > 0
+          ? '${result.redactions} information${result.redactions > 1 ? "s" : ""} personnelle'
+              '${result.redactions > 1 ? "s ont" : " a"} été retirée'
+              '${result.redactions > 1 ? "s" : ""} avant l\'analyse.'
+          : null;
+      await _enregistrerFlashcards(app, source, set, note);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _generationEnCours = false);
@@ -232,6 +280,115 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
         'La génération a échoué. Réessaie dans un instant.',
       );
     }
+  }
+
+  /// Après une génération depuis une sélection : propose d'ajouter les cartes
+  /// à un paquet existant du cours ou de créer un nouveau paquet.
+  Future<void> _enregistrerFlashcards(
+    AppState app,
+    SourceDoc source,
+    StudySet set,
+    String? note,
+  ) async {
+    final paquets = app
+        .setsForSource(source.id)
+        .where((item) => item.kind == StudyKind.flashcards)
+        .toList();
+    if (paquets.isEmpty) {
+      await _ouvrirApercu(set, note);
+      return;
+    }
+    if (!mounted) return;
+    final nombre = set.cards.length;
+    final choix = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Paquet de flashcards existant'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Ce cours a déjà ${paquets.length == 1 ? "un paquet" : "${paquets.length} paquets"} de flashcards. '
+                '$nombre nouvelle${nombre > 1 ? "s" : ""} carte${nombre > 1 ? "s" : ""} '
+                'générée${nombre > 1 ? "s" : ""} : ajoute-les à un paquet existant '
+                'ou crée un nouveau paquet.',
+                style: const TextStyle(height: 1.5),
+              ),
+              const SizedBox(height: 14),
+              for (final paquet in paquets) ...[
+                OutlinedButton(
+                  onPressed: paquet.cards.length >= maxCartesParPaquet
+                      ? null
+                      : () => Navigator.pop(ctx, paquet.id),
+                  style: OutlinedButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  child: Text(
+                    '${paquet.title} · ${paquet.cards.length} / $maxCartesParPaquet cartes'
+                    '${paquet.cards.length >= maxCartesParPaquet ? " (plein)" : ""}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'nouveau'),
+            child: const Text('Créer un nouveau paquet'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choix == null) return;
+    if (choix == 'nouveau') {
+      await _ouvrirApercu(set, note);
+      return;
+    }
+    StudySet? cible;
+    for (final paquet in paquets) {
+      if (paquet.id == choix) cible = paquet;
+    }
+    if (cible == null) return;
+    final ajoutees = await app.ajouterCartesAuPaquet(cible.id, set.cards);
+    if (!mounted) return;
+    final restantes = set.cards.length - ajoutees;
+    final accord = ajoutees > 1 ? "s" : "";
+    if (ajoutees == 0) {
+      showToast(
+        context,
+        "Ce paquet est plein ($maxCartesParPaquet cartes maximum). Crée un nouveau paquet.",
+      );
+    } else if (restantes > 0) {
+      showToast(
+        context,
+        "$ajoutees carte$accord ajoutée$accord à « ${cible.title} » · "
+        'paquet plein ($maxCartesParPaquet maximum), '
+        "$restantes non ajoutée${restantes > 1 ? "s" : ""}.",
+      );
+    } else {
+      showToast(
+        context,
+        "$ajoutees carte$accord ajoutée$accord à « ${cible.title} ».",
+      );
+    }
+  }
+
+  Future<void> _ouvrirApercu(StudySet set, String? note) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => PreviewScreen(set: set, note: note)),
+    );
   }
 
   Future<void> _afficherErreurFlashcards(String message) async {
@@ -306,20 +463,22 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
 
   Widget _scaffold(SourceDoc source, Widget body) {
     final app = context.watch<AppState>();
-    final lu = (app.readingFor(source.id)?.fraction ?? 0) >= 0.99;
+    final luPersiste = _luPersiste(app);
+    final lu = _marqueLocale ?? luPersiste;
+    final marqueModifiee = _marqueModifiee(app);
     final lecteurPdf =
         source.origin == 'pdf' && sourceFileExists(source.filePath);
     final modifsPdf = lecteurPdf && _pdf.modifsNonEnregistrees;
-    final marquerLuActif = !modifsPdf && !_generationEnCours;
+    final modifs = modifsPdf || marqueModifiee;
     return PopScope(
-      canPop: (!modifsPdf || _fermetureAutorisee) && !_generationEnCours,
+      canPop: (!modifs || _fermetureAutorisee) && !_generationEnCours,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop || _fermetureAutorisee) return;
         if (_generationEnCours) {
           showToast(context, 'Génération en cours : patiente un instant.');
           return;
         }
-        if (modifsPdf) unawaited(_demanderSortie());
+        if (modifs) unawaited(_demanderSortie());
       },
       child: Scaffold(
         appBar: AppBar(
@@ -347,7 +506,7 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
                     ? 'Masquer la barre d\'outils'
                     : 'Afficher la barre d\'outils',
                 icon: Badge(
-                  isLabelVisible: modifsPdf && !_pdf.outilsVisibles,
+                  isLabelVisible: modifs && !_pdf.outilsVisibles,
                   backgroundColor: MnemoColors.sand,
                   smallSize: 8,
                   child: Icon(
@@ -360,20 +519,35 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
                   ),
                 ),
               ),
+            if (!lecteurPdf && marqueModifiee)
+              IconButton(
+                onPressed: _generationEnCours ? null : () => _pdf.enregistrer(),
+                tooltip: "Enregistrer les modifications",
+                icon: Icon(
+                  Icons.save_rounded,
+                  color: _generationEnCours
+                      ? MnemoColors.textMuted.withValues(alpha: 0.4)
+                      : MnemoColors.sandIcon,
+                ),
+              ),
             IconButton(
-              onPressed: marquerLuActif ? _marquerLu : null,
-              tooltip: modifsPdf
-                  ? 'Enregistre d\'abord les annotations'
+              onPressed: _generationEnCours ? null : _basculerMarque,
+              tooltip: luPersiste
+                  ? "Cours déjà marqué comme lu"
                   : lu
-                      ? 'Cours lu'
-                      : 'Marquer comme lu',
+                      ? "Retirer la marque « lu »"
+                      : "Marquer comme lu",
               icon: Icon(
                 lu
                     ? Icons.check_circle_rounded
                     : Icons.check_circle_outline_rounded,
-                color: marquerLuActif
-                    ? (lu ? MnemoColors.success : MnemoColors.textMuted)
-                    : MnemoColors.textMuted.withValues(alpha: 0.4),
+                color: _generationEnCours
+                    ? MnemoColors.textMuted.withValues(alpha: 0.4)
+                    : lu
+                        ? (luPersiste
+                            ? MnemoColors.success
+                            : MnemoColors.sandIcon)
+                        : MnemoColors.textMuted,
               ),
             ),
           ],

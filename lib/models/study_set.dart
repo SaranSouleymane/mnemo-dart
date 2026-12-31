@@ -3,6 +3,9 @@ import 'source.dart';
 
 enum StudyKind { summary, fiche, flashcards, quiz, exercises }
 
+/// Taille maximale d'un paquet de flashcards.
+const int maxCartesParPaquet = 30;
+
 StudyKind studyKindFrom(String? value) {
   return StudyKind.values.firstWhere(
     (kind) => kind.name == value,
