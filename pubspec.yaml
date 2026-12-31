@@ -1,7 +1,7 @@
 name: mnemo_app
-description: "Mnemo — réviser autrement : cours, fiches, flashcards et QCM générés par IA."
+description: "Memora Prime — réviser autrement : cours, fiches, flashcards et QCM générés par IA."
 publish_to: 'none'
-version: 1.9.0-test+18
+version: 1.9.0-test+19
 
 environment:
   sdk: ^3.11.5
@@ -60,6 +60,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    - assets/icon/
     - assets/readers/
   fonts:
     - family: Manrope

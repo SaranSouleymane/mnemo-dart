@@ -213,7 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           if (!enabled && context.mounted && value) {
                             showToast(
                               context,
-                              'Autorise les notifications dans les réglages Android de Mnemo.',
+                              'Autorise les notifications dans les réglages Android de Memora Prime.',
                             );
                           }
                         },
@@ -367,8 +367,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Mnemo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        Text('Version 1.7.0', style: Theme.of(context).textTheme.bodySmall),
+                        const Text('Memora Prime', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text('Version 1.9.0-test', style: Theme.of(context).textTheme.bodySmall),
                       ],
                     ),
                   ],
@@ -490,8 +490,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final choix = await ouvrirExplorateur(
         context,
         extensions: extensionsJson,
-        titre: 'Choisir une sauvegarde Mnemo',
-        detail: 'import dans Mnemo',
+        titre: 'Choisir une sauvegarde Memora Prime',
+        detail: 'import dans Memora Prime',
       );
       if (choix == null || !context.mounted) return;
       if (!choix.versSelecteur) {
@@ -507,7 +507,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (bytes == null) {
       final picked = await FilePicker.pickFile(
-        dialogTitle: 'Choisir une sauvegarde Mnemo',
+        dialogTitle: 'Choisir une sauvegarde Memora Prime',
         type: FileType.custom,
         allowedExtensions: const ['json', 'zip'],
       );

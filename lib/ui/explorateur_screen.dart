@@ -14,7 +14,7 @@ Future<ChoixExplorateur?> ouvrirExplorateur(
   required Set<String> extensions,
   List<(String, String, Set<String>)> filtres = const [],
   String titre = 'Ajouter des fichiers',
-  String detail = 'copie dans Mnemo',
+  String detail = 'copie dans Memora Prime',
 }) {
   return Navigator.of(context).push<ChoixExplorateur>(
     MaterialPageRoute(
@@ -37,7 +37,7 @@ class ExplorateurScreen extends StatefulWidget {
     required this.extensions,
     this.filtres = const [],
     this.titre = 'Ajouter des fichiers',
-    this.detail = 'copie dans Mnemo',
+    this.detail = 'copie dans Memora Prime',
   });
 
   final Set<String> extensions;
@@ -493,7 +493,7 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
           icone: Icons.add_rounded,
           libelle: nombre > 1
               ? 'Ajouter ces $nombre fichiers'
-              : 'Ajouter à Mnemo',
+              : 'Ajouter à Memora Prime',
           palette: palette,
         ),
         const PopupMenuDivider(height: 8),
@@ -682,7 +682,7 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Mnemo a besoin de lire le stockage pour trouver tes PDF, Word, '
+            'Memora Prime a besoin de lire le stockage pour trouver tes PDF, Word, '
             'PowerPoint, TXT et fichiers JSON — y compris ceux reçus par '
             'WhatsApp ou enregistrés dans Téléchargements.',
             style: TextStyle(fontSize: 12.5, color: palette.textMuted),
@@ -697,7 +697,7 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
             const SizedBox(height: 10),
             Text(
               'Active « Autoriser la gestion de tous les fichiers » pour '
-              'Mnemo, puis reviens ici : la page se débloque toute seule. '
+              'Memora Prime, puis reviens ici : la page se débloque toute seule. '
               'Sinon : Paramètres Android > Applications > Accès spécial.',
               style: TextStyle(fontSize: 11.5, color: palette.danger),
             ),

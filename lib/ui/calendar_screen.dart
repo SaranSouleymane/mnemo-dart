@@ -196,7 +196,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Ajoute une date d\'examen : Mnemo répartira des sessions de préparation '
+                      'Ajoute une date d\'examen : Memora Prime répartira des sessions de préparation '
                       'dans ton planning.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
                     ),
@@ -305,7 +305,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         builder: (dialogContext) => AlertDialog(
           title: const Text('Aucun cours à réviser'),
           content: const Text(
-            'Un examen se prépare à partir de tes cours : Mnemo répartit les '
+            'Un examen se prépare à partir de tes cours : Memora Prime répartit les '
             'sessions de révision sur le document. Ajoute d\'abord un cours, '
             'puis reviens créer le planning.',
           ),

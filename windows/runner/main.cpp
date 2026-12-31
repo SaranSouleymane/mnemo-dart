@@ -41,7 +41,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       static_cast<int>((infos.rcWork.bottom - infos.rcWork.top) / facteur) - 24;
   Win32Window::Point origin(12, 12);
   Win32Window::Size size(std::min(1280, largeurMax), std::min(720, hauteurMax));
-  if (!window.Create(L"Mnemo", origin, size)) {
+  if (!window.Create(L"Memora Prime", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

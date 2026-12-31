@@ -65,14 +65,17 @@ class HomeScreen extends StatelessWidget {
           children: [
             const MnemoMark(size: 36),
             const SizedBox(width: 10),
-            Text(
-              'mnemo',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontSize: 21,
-                letterSpacing: -0.7,
+            Expanded(
+              child: Text(
+                'Memora Prime',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 18,
+                  letterSpacing: -0.5,
+                ),
               ),
             ),
-            const Spacer(),
             if (app.quota != null) ...[
               _QuotaChip(quota: app.quota!),
               const SizedBox(width: 8),
@@ -294,7 +297,7 @@ class HomeScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Rien de planifié pour l\'instant. Ajoute un cours ou un examen '
-                  'et Mnemo construira ton programme.',
+                  'et Memora Prime construira ton programme.',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(height: 1.5),
@@ -388,7 +391,7 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Importe un PDF ou colle ton cours : Mnemo en tire des fiches, '
+            'Importe un PDF ou colle ton cours : Memora Prime en tire des fiches, '
             'flashcards et QCM prêts à réviser.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
           ),

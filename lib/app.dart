@@ -49,7 +49,7 @@ class _MnemoAppState extends State<MnemoApp> with WidgetsBindingObserver {
       _ => _platformBrightness,
     };
     return MaterialApp(
-      title: 'Mnemo',
+      title: 'Memora Prime',
       debugShowCheckedModeBanner: false,
       theme: buildMnemoTheme(brightness),
       locale: const Locale('fr', 'FR'),
@@ -90,8 +90,8 @@ class _SplashScreen extends StatelessWidget {
             MnemoMark(size: 64),
             SizedBox(height: 22),
             Text(
-              'mnemo',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -1),
+              'Memora Prime',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.9),
             ),
             SizedBox(height: 18),
             SizedBox(

@@ -38,7 +38,7 @@ class ExportService {
         .replaceAll(RegExp(r'[ç]'), 'c')
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return cleaned.isEmpty ? 'mnemo' : cleaned.substring(0, cleaned.length.clamp(0, 48));
+    return cleaned.isEmpty ? 'memora-prime' : cleaned.substring(0, cleaned.length.clamp(0, 48));
   }
 
   static Future<void> _share({
@@ -112,7 +112,7 @@ class ExportService {
       await _sharePath(
         path: zipPath,
         mimeType: 'application/zip',
-        text: 'Cours Mnemo — ${set.title} (supports + fichier d\'origine)',
+        text: 'Cours Memora Prime — ${set.title} (supports + fichier d\'origine)',
       );
       return;
     }
@@ -120,7 +120,7 @@ class ExportService {
       filename: '${_slug(set.title)}.json',
       bytes: manifest,
       mimeType: 'application/json',
-      text: 'Support Mnemo — ${set.title}',
+      text: 'Support Memora Prime — ${set.title}',
     );
   }
 
@@ -166,7 +166,7 @@ class ExportService {
     );
     if (entries.isNotEmpty && backupZipSupported) {
       final zipPath = await buildShareZip(
-        zipName: 'mnemo-sauvegarde.zip',
+        zipName: 'memora-prime-sauvegarde.zip',
         manifestName: 'sauvegarde.json',
         manifest: manifest,
         files: entries,
@@ -177,15 +177,15 @@ class ExportService {
       await _sharePath(
         path: zipPath,
         mimeType: 'application/zip',
-        text: 'Sauvegarde Mnemo (avec les fichiers des cours)',
+        text: 'Sauvegarde Memora Prime (avec les fichiers des cours)',
       );
       return;
     }
     await _share(
-      filename: 'mnemo-sauvegarde.json',
+      filename: 'memora-prime-sauvegarde.json',
       bytes: manifest,
       mimeType: 'application/json',
-      text: 'Sauvegarde Mnemo',
+      text: 'Sauvegarde Memora Prime',
     );
   }
 
@@ -195,7 +195,7 @@ class ExportService {
       filename: '${_slug(set.title)}.pdf',
       bytes: bytes,
       mimeType: 'application/pdf',
-      text: 'Mnemo — ${set.title}',
+      text: 'Memora Prime — ${set.title}',
     );
   }
 
@@ -223,7 +223,7 @@ class ExportService {
           filename: name,
           bytes: bytes,
           mimeType: _mimeByOrigin[source.origin] ?? 'application/octet-stream',
-          text: 'Cours Mnemo — ${source.title}',
+          text: 'Cours Memora Prime — ${source.title}',
         );
         return;
       }
@@ -238,7 +238,7 @@ class ExportService {
       filename: '${_slug(source.title)}.txt',
       bytes: Uint8List.fromList(utf8.encode(text)),
       mimeType: 'text/plain',
-      text: 'Cours Mnemo — ${source.title}',
+      text: 'Cours Memora Prime — ${source.title}',
     );
   }
 
@@ -246,7 +246,7 @@ class ExportService {
     await _ensureFonts();
     final document = pw.Document(
       title: set.title,
-      author: 'Mnemo',
+      author: 'Memora Prime',
       theme: pw.ThemeData.withFont(base: _regular, bold: _bold),
     );
     document.addPage(
@@ -273,7 +273,7 @@ class ExportService {
           pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text('MNEMO', style: pw.TextStyle(fontSize: 9, letterSpacing: 2, color: PdfColors.grey600)),
+              pw.Text('MEMORA PRIME', style: pw.TextStyle(fontSize: 9, letterSpacing: 2, color: PdfColors.grey600)),
               pw.SizedBox(height: 4),
               pw.Text(title, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
             ],
@@ -289,7 +289,7 @@ class ExportService {
       alignment: pw.Alignment.centerRight,
       margin: const pw.EdgeInsets.only(top: 12),
       child: pw.Text(
-        'Mnemo · ${context.pageNumber}/${context.pagesCount}',
+        'Memora Prime · ${context.pageNumber}/${context.pagesCount}',
         style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey500),
       ),
     );

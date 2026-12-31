@@ -144,7 +144,7 @@ void main() {
     expect(payload.files, isEmpty);
   });
 
-  test('une archive sans support Mnemo est refusée', () async {
+  test('une archive sans support Memora Prime est refusée', () async {
     final zip = zipOf({
       'fichiers/old-source/cardio.pdf': [1, 2, 3],
       'notes.txt': utf8.encode('rien'),

@@ -65,7 +65,7 @@ class NotificationService {
       }
       await _plugin.zonedSchedule(
         id: _dailyId,
-        title: 'Mnemo — c\'est l\'heure',
+        title: 'Memora Prime — c\'est l\'heure',
         body: body,
         scheduledDate: next,
         notificationDetails: const NotificationDetails(android: _androidDetails),
@@ -149,7 +149,7 @@ class NotificationService {
 
   static const AndroidNotificationDetails _androidDetails = AndroidNotificationDetails(
     'mnemo_rappels',
-    'Rappels Mnemo',
+    'Rappels Memora Prime',
     channelDescription: 'Rappels de révision et examens',
     importance: Importance.high,
     priority: Priority.high,

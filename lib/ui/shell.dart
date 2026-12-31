@@ -152,7 +152,7 @@ class _BarreLaterale extends StatelessWidget {
                   const MnemoMark(size: 32),
                   const SizedBox(width: 10),
                   Text(
-                    'mnemo',
+                    'Memora Prime',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontSize: 20,
                       letterSpacing: -0.6,

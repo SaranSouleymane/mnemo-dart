@@ -79,7 +79,7 @@ Future<bool?> demanderPartageAvecFichier(
               icon: Icons.attach_file_rounded,
               title: 'Supports + fichier d\'origine',
               detail:
-                  'Un seul fichier à envoyer. Après import, Mnemo rattache le '
+                  'Un seul fichier à envoyer. Après import, Memora Prime rattache le '
                   'fichier au cours : il reste lisible.',
               onTap: () => Navigator.pop(context, true),
             ),

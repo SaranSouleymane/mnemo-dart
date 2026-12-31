@@ -55,26 +55,19 @@ void main() {
     );
   });
 
-  testWidgets('un widget const se redessine quand on bascule clair/sombre', (tester) async {
-    addTearDown(() => MnemoColors.apply(Brightness.light));
+  testWidgets('la marque affiche l\'icône de l\'application à la taille demandée', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMnemoTheme(Brightness.light),
+        home: const Scaffold(body: Center(child: MnemoMark(size: 40))),
+      ),
+    );
 
-    Widget app(Brightness brightness) => MaterialApp(
-          theme: buildMnemoTheme(brightness),
-          home: const Scaffold(body: Center(child: MnemoMark())),
-        );
-
-    Color? markColor() {
-      final container = tester.widget<Container>(
-        find.descendant(of: find.byType(MnemoMark), matching: find.byType(Container)),
-      );
-      return (container.decoration! as BoxDecoration).color;
-    }
-
-    await tester.pumpWidget(app(Brightness.light));
-    expect(markColor(), MnemoPalette.light.brandStart);
-
-    await tester.pumpWidget(app(Brightness.dark));
-    await tester.pumpAndSettle();
-    expect(markColor(), MnemoPalette.dark.brandStart);
+    final image = tester.widget<Image>(
+      find.descendant(of: find.byType(MnemoMark), matching: find.byType(Image)),
+    );
+    expect((image.image as AssetImage).assetName, 'assets/icon/icon_mark.png');
+    expect(image.width, 40);
+    expect(image.height, 40);
   });
 }

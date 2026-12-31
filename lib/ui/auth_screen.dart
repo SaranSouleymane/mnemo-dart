@@ -114,10 +114,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           const MnemoMark(size: 42),
                           const SizedBox(width: 12),
                           Text(
-                            'mnemo',
+                            'Memora Prime',
                             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                  fontSize: 24,
-                                  letterSpacing: -0.8,
+                                  fontSize: 22,
+                                  letterSpacing: -0.7,
                                 ),
                           ),
                         ],
@@ -195,7 +195,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                           color: MnemoColors.onPrimary,
                                         ),
                                       )
-                                    : const Text('Entrer dans Mnemo'),
+                                    : const Text('Entrer dans Memora Prime'),
                               ),
                             ),
                           ],

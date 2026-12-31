@@ -149,7 +149,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   title: 'Ta bibliothèque est vide',
                   message:
                       'Importe un PDF, un Word, un PowerPoint ou colle un cours. '
-                      'Mnemo s\'occupe ensuite de créer tes supports.',
+                      'Memora Prime s\'occupe ensuite de créer tes supports.',
                   action: FilledButton(
                     onPressed: _openAddSheet,
                     child: const Text('Ajouter un premier cours'),
@@ -630,7 +630,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context,
       extensions: extensionsJson,
       titre: 'Choisir un support ou une sauvegarde',
-      detail: 'import dans Mnemo',
+      detail: 'import dans Memora Prime',
     );
     if (choix == null || !mounted) return;
     if (choix.versSelecteur) {

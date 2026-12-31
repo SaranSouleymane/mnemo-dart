@@ -82,7 +82,7 @@ class ImportService {
     }
     if (manifest == null) {
       throw const FormatException(
-        'Cette archive ne contient pas de sauvegarde Mnemo.',
+        'Cette archive ne contient pas de sauvegarde Memora Prime.',
       );
     }
 

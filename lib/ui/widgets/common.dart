@@ -50,37 +50,21 @@ Future<T?> ouvrirFeuille<T>({
   );
 }
 
-/// Petite marque Mnemo : un carré arrondi et un « m » dessiné au texte.
-/// simple à rendre net sur toutes les densités d'écran, sans image externe.
+/// Marque Memora Prime : l'icône de l'application, générée depuis
+/// `iconmnemo.jpg` (carré sarcelle arrondi, cerveau, crayon et livre).
 class MnemoMark extends StatelessWidget {
-  const MnemoMark({super.key, this.size = 44, this.light = false});
+  const MnemoMark({super.key, this.size = 44});
 
   final double size;
-  final bool light;
 
   @override
   Widget build(BuildContext context) {
-    final palette = paletteOf(context);
-    final background = light ? palette.surface : palette.brandStart;
-    final foreground = light ? palette.brandStart : palette.onBrand;
-    return Container(
+    return Image.asset(
+      'assets/icon/icon_mark.png',
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(size * 0.32),
-      ),
-      child: Text(
-        'm',
-        style: TextStyle(
-          color: foreground,
-          fontSize: size * 0.62,
-          fontWeight: FontWeight.w700,
-          height: 1,
-          letterSpacing: -1,
-        ),
-      ),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
     );
   }
 }

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.souleymane" "\0"
-            VALUE "FileDescription", "Mnemo" "\0"
+            VALUE "FileDescription", "Memora Prime" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "mnemo_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.souleymane. All rights reserved." "\0"
             VALUE "OriginalFilename", "mnemo_app.exe" "\0"
-            VALUE "ProductName", "Mnemo" "\0"
+            VALUE "ProductName", "Memora Prime" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
