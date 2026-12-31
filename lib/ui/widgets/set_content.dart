@@ -352,9 +352,15 @@ class _ExercisePreview extends StatelessWidget {
           ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 4),
-            child: Text(
-              exercise.question,
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.45, color: MnemoColors.text),
+            child: MarkdownView(
+              markdown: exercise.question,
+              compact: true,
+              baseStyle: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+                color: MnemoColors.text,
+              ),
             ),
           ),
           children: [
@@ -369,9 +375,14 @@ class _ExercisePreview extends StatelessWidget {
                 color: MnemoColors.primarySoft,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(
-                exercise.answer,
-                style: TextStyle(fontSize: 12.5, height: 1.55, color: MnemoColors.primaryDark),
+              child: MarkdownView(
+                markdown: exercise.answer,
+                compact: true,
+                baseStyle: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: MnemoColors.primaryDark,
+                ),
               ),
             ),
           ],

@@ -129,9 +129,12 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    exercise.question,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18, height: 1.5),
+                  MarkdownView(
+                    markdown: exercise.question,
+                    baseStyle: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontSize: 18, height: 1.5),
                   ),
                   if (exercise.figurePath != null) ...[
                     const SizedBox(height: 14),
@@ -160,7 +163,14 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          MarkdownView(markdown: exercise.answer, compact: true),
+                          MarkdownView(
+                            markdown: exercise.answer,
+                            compact: true,
+                            baseStyle: TextStyle(
+                              color: MnemoColors.primaryDark,
+                              height: 1.55,
+                            ),
+                          ),
                         ],
                       ),
                     ),

@@ -214,6 +214,13 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
       );
       return;
     }
+    if (texte.length > ChunkedGeneration.maxCaracteres) {
+      showToast(
+        context,
+        "Passage trop long : 500 000 caractères maximum par génération. Sélectionne un passage plus court.",
+      );
+      return;
+    }
     final app = context.read<AppState>();
     final api = app.api;
     if (api == null) {

@@ -22,7 +22,7 @@ void main() {
       SourceScope.composeText(_parts, {2, 4}),
       'Deuxième page.\n\nQuatrième page.',
     );
-    expect(SourceScope.charCount(_parts, {2, 4}), 14 + 15);
+    expect(SourceScope.charCount(_parts, {2, 4}), 14 + 15 + 2);
   });
 
   test('une page vide n\'est jamais comptée', () {
@@ -86,5 +86,32 @@ void main() {
       updatedAt: now,
     );
     expect(SourceScope.needsRebuild(notPrepared, const []), isFalse);
+  });
+
+  test('le compteur inclut les séparateurs comme le texte envoyé', () {
+    expect(
+      SourceScope.charCount(_parts, null),
+      SourceScope.composeText(_parts, null).length,
+    );
+    expect(SourceScope.charCount(_parts, {1}), 'Première page.'.length);
+  });
+
+  test('une sélection de plus de 500 000 caractères est bornée', () {
+    final grosses = [
+      for (var index = 1; index <= 4; index++)
+        SourcePart(index: index, label: 'Page $index', text: 'a' * 200000),
+    ];
+    expect(SourceScope.isVolumineux(grosses), isTrue);
+    expect(SourceScope.isVolumineux(_parts), isFalse);
+    final retenues = SourceScope.dansLaLimite(grosses);
+    expect(retenues, {1, 2});
+    expect(
+      SourceScope.charCount(grosses, retenues),
+      lessThanOrEqualTo(SourceScope.maxCaracteres),
+    );
+    expect(SourceScope.peutAjouter(grosses, retenues, 3), isFalse);
+    expect(SourceScope.peutAjouter(grosses, {1}, 2), isTrue);
+    expect(SourceScope.dansLaLimite(grosses, parmi: {1, 2, 3}), {1, 2});
+    expect(SourceScope.dansLaLimite(_parts, parmi: {2, 4}), {2, 4});
   });
 }

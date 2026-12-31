@@ -49,6 +49,26 @@ void main() {
     expect(result.truncated, isFalse);
   });
 
+  test('un TXT de plus de 500 000 caractères est conservé en entier', () async {
+    final contenu = List.generate(
+      14000,
+      (i) => 'Ligne ${i + 1} : contenu du cours de biologie.',
+    ).join('\n');
+    expect(contenu.length, greaterThan(500000));
+    final file = write('enorme.txt', utf8.encode(contenu));
+
+    final result = await extraireLocalement(
+      path: file.path,
+      filename: 'enorme.txt',
+      origin: 'txt',
+    );
+
+    expect(result.truncated, isFalse);
+    expect(result.text.length, greaterThan(500000));
+    expect(result.text, contains('Ligne 14000'));
+    expect(result.parts.length, greaterThan(60));
+  });
+
   test('un DOCX est relu localement en parties', () async {
     final bytes = _zip({
       'word/document.xml': '''

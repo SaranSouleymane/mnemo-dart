@@ -45,12 +45,21 @@ class _SourceScopeSheet extends StatefulWidget {
 }
 
 class _SourceScopeSheetState extends State<_SourceScopeSheet> {
-  late Set<int> _selected = {
-    for (final part in widget.parts)
-      if (!part.isEmpty &&
-          (widget.initial == null || widget.initial!.contains(part.index)))
-        part.index,
-  };
+  late Set<int> _selected = _selectionInitiale();
+
+  Set<int> _selectionInitiale() {
+    final utilisables = {
+      for (final part in widget.parts)
+        if (!part.isEmpty &&
+            (widget.initial == null || widget.initial!.contains(part.index)))
+          part.index,
+    };
+    if (SourceScope.charCount(widget.parts, utilisables) <=
+        SourceScope.maxCaracteres) {
+      return utilisables;
+    }
+    return SourceScope.dansLaLimite(widget.parts, parmi: utilisables);
+  }
 
   Iterable<SourcePart> get _usable =>
       widget.parts.where((part) => !part.isEmpty);
@@ -63,13 +72,39 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
   bool get _noneSelected => _selected.isEmpty;
 
   void _toggleAll() {
-    setState(() {
-      if (_allSelected) {
-        _selected = {};
-      } else {
-        _selected = {for (final part in _usable) part.index};
-      }
-    });
+    if (_allSelected) {
+      setState(() => _selected = {});
+      return;
+    }
+    final tous = {for (final part in _usable) part.index};
+    if (SourceScope.charCount(widget.parts, tous) <= SourceScope.maxCaracteres) {
+      setState(() => _selected = tous);
+      return;
+    }
+    final retenues = SourceScope.dansLaLimite(widget.parts);
+    setState(() => _selected = retenues);
+    showToast(
+      context,
+      "Limite de ${charsLabel(SourceScope.maxCaracteres)} : "
+      '${retenues.length} ${SourceScope.unit(widget.source.partsKind, retenues.length)} '
+      "sur ${tous.length} cochées. Génère le reste dans une autre passe.",
+    );
+  }
+
+  void _basculer(SourcePart part, bool cochee) {
+    if (!cochee) {
+      setState(() => _selected.remove(part.index));
+      return;
+    }
+    if (!SourceScope.peutAjouter(widget.parts, _selected, part.index)) {
+      showToast(
+        context,
+        "Limite de ${charsLabel(SourceScope.maxCaracteres)} par génération atteinte : "
+        "décoche une partie avant d'en ajouter une autre.",
+      );
+      return;
+    }
+    setState(() => _selected.add(part.index));
   }
 
   Future<void> _preview(SourcePart part) async {
@@ -141,6 +176,8 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
   Widget build(BuildContext context) {
     final chosen = SourceScope.selected(widget.parts, _selected);
     final chars = SourceScope.charCount(widget.parts, _selected);
+    final totalChars = SourceScope.charCount(widget.parts, null);
+    final trop = SourceScope.isVolumineux(widget.parts);
     final usableCount = _usable.length;
     final unit = SourceScope.unit(widget.source.partsKind, chosen.length);
     final height = MediaQuery.sizeOf(context).height * 0.82;
@@ -173,9 +210,52 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
                     context,
                   ).textTheme.bodySmall?.copyWith(height: 1.45),
                 ),
+                if (trop) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: MnemoColors.sandSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: MnemoColors.sand.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 16,
+                          color: MnemoColors.sandIcon,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Cours très volumineux (${charsLabel(totalChars)}) : tout ne peut '
+                            'pas être généré en une seule fois. Une génération envoie au maximum '
+                            '${charsLabel(SourceScope.maxCaracteres)} de texte, découpé par lots. '
+                            'Coche ici les ${SourceScope.unit(widget.source.partsKind, 2)} à traiter maintenant, '
+                            'puis génère les autres dans une autre génération.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.45,
+                              color: MnemoColors.sandInk,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
-                  '${chosen.length} $unit · ${charsLabel(chars)}',
+                  trop
+                      ? '${chosen.length} $unit · ${charsLabel(chars)} sur ${charsLabel(SourceScope.maxCaracteres)}'
+                      : '${chosen.length} $unit · ${charsLabel(chars)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: MnemoColors.primary,
@@ -212,13 +292,7 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
                   value: !disabled && _selected.contains(part.index),
                   onChanged: disabled
                       ? null
-                      : (value) => setState(() {
-                          if (value == true) {
-                            _selected.add(part.index);
-                          } else {
-                            _selected.remove(part.index);
-                          }
-                        }),
+                      : (value) => _basculer(part, value == true),
                   controlAffinity: ListTileControlAffinity.leading,
                   dense: true,
                   title: Text(

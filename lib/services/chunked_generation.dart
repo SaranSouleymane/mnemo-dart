@@ -12,22 +12,48 @@ class ChunkedGeneration {
   /// minute dans le cas courant et ne déclenche pas la troncature serveur.
   static const int tailleLot = 45000;
 
+  /// Le serveur tronque chaque requête au-delà de MAX_SOURCE_CHARS (60 000) :
+  /// un lot ne doit jamais dépasser cette borne, sinon la fin du lot serait
+  /// perdue sans que l'utilisateur le sache.
+  static const int maxParRequete = 58000;
+
   /// Au-delà, le cours serait découpé en trop de lots : la génération
   /// deviendrait interminable et consommerait tout le quota du jour.
   static const int lotsMax = 10;
 
+  /// Maximum de texte que l'on accepte d'envoyer pour une seule génération.
+  /// Un cours plus volumineux reste intégralement sur l'appareil : l'utilisateur
+  /// coche les pages à traiter maintenant et génère le reste dans une autre passe.
+  static const int maxCaracteres = 500000;
+
   static bool necessaire(String texte) => texte.trim().length > tailleLot;
 
   /// Découpe aux frontières de paragraphes pour ne pas couper une phrase.
+  /// Si ce découpage produit plus de [lotsMax] lots (gros paragraphes), on
+  /// repasse à des tranches régulières sous [maxParRequete] : aucun caractère
+  /// du texte retenu n'est perdu.
   static List<String> decouper(String texte) {
     final propre = texte.trim();
     if (propre.isEmpty) return const [];
-    // Le serveur tronque au-delà de MAX_SOURCE_CHARS (60 000) : un lot ne doit
-    // jamais dépasser cette borne, sinon la fin du lot serait perdue.
+    final borne = propre.length > lotsMax * maxParRequete
+        ? propre.substring(0, lotsMax * maxParRequete)
+        : propre;
     final limite = math.min(
-      math.max(tailleLot, (propre.length / lotsMax).ceil()),
-      58000,
+      math.max(tailleLot, (borne.length / lotsMax).ceil()),
+      maxParRequete,
     );
+    final lots = _parParagraphes(borne, limite);
+    if (lots.length <= lotsMax) return lots;
+    final tranches = <String>[];
+    for (var debut = 0; debut < borne.length; debut += maxParRequete) {
+      tranches.add(
+        borne.substring(debut, math.min(debut + maxParRequete, borne.length)),
+      );
+    }
+    return tranches;
+  }
+
+  static List<String> _parParagraphes(String propre, int limite) {
     final paragraphes = propre.split(RegExp(r'\n\s*\n'));
     final lots = <String>[];
     final tampon = StringBuffer();
@@ -51,7 +77,7 @@ class ChunkedGeneration {
       tampon.write(paragraphe);
     }
     vider();
-    return lots.take(lotsMax).toList();
+    return lots;
   }
 
   /// Nombre d'éléments à demander par lot. Le schéma du serveur impose au
@@ -73,6 +99,13 @@ class ChunkedGeneration {
     List<Map<String, Object?>> figures = const [],
     void Function(int fait, int total)? surProgres,
   }) async {
+    if (sourceText.trim().length > maxCaracteres) {
+      throw ApiException(
+        422,
+        'TEXTE_TROP_LONG',
+        'Le texte choisi dépasse 500 000 caractères : sélectionne moins de pages pour cette génération.',
+      );
+    }
     final lots = decouper(sourceText);
     if (lots.length <= 1) {
       return api.generate(

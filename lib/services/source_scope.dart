@@ -1,4 +1,5 @@
 import '../models/source.dart';
+import 'chunked_generation.dart';
 
 /// Sélection des parties d'un cours envoyées à l'IA.
 ///
@@ -9,6 +10,11 @@ import '../models/source.dart';
 class SourceScope {
   /// Au-delà, on demande explicitement quelles parties utiliser.
   static const int largeDocument = 30;
+
+  /// Maximum de texte envoyé pour une génération. Le document complet reste
+  /// sur l'appareil même s'il le dépasse : au-delà, l'utilisateur génère le
+  /// reste dans une autre passe.
+  static const int maxCaracteres = ChunkedGeneration.maxCaracteres;
 
   static bool isLarge(int partsCount) => partsCount > largeDocument;
 
@@ -53,8 +59,40 @@ class SourceScope {
     return selected(parts, selection).map((part) => part.text).join('\n\n');
   }
 
+  /// Longueur réelle de [composeText] : les séparateurs entre parties comptent.
   static int charCount(List<SourcePart> parts, Set<int>? selection) {
-    return selected(parts, selection).fold(0, (sum, part) => sum + part.text.length);
+    final chosen = selected(parts, selection);
+    if (chosen.isEmpty) return 0;
+    final textes = chosen.fold<int>(0, (sum, part) => sum + part.text.length);
+    return textes + 2 * (chosen.length - 1);
+  }
+
+  /// Vrai si le cours complet dépasse ce qu'une seule génération peut envoyer.
+  static bool isVolumineux(List<SourcePart> parts) =>
+      charCount(parts, null) > maxCaracteres;
+
+  /// Vrai si l'ajout de cette partie garde la sélection dans la limite.
+  static bool peutAjouter(
+    List<SourcePart> parts,
+    Set<int> selection,
+    int index,
+  ) =>
+      charCount(parts, {...selection, index}) <= maxCaracteres;
+
+  /// Coche dans l'ordre autant de parties que la limite le permet. [parmi]
+  /// restreint le choix à un sous-ensemble (ancienne sélection trop longue).
+  static Set<int> dansLaLimite(List<SourcePart> parts, {Set<int>? parmi}) {
+    final retenues = <int>{};
+    var total = 0;
+    for (final part in parts) {
+      if (part.isEmpty) continue;
+      if (parmi != null && !parmi.contains(part.index)) continue;
+      final ajout = part.text.length + (retenues.isEmpty ? 0 : 2);
+      if (total + ajout > maxCaracteres) continue;
+      retenues.add(part.index);
+      total += ajout;
+    }
+    return retenues;
   }
 
   static String unit(String kind, int count) {

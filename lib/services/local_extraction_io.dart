@@ -16,7 +16,6 @@ import 'document_parser.dart';
 /// téléphone, seul le texte coché part ensuite à l'IA.
 const bool extractionLocaleSupported = true;
 
-const int _maxCaracteres = 500000;
 const int _taillePartie = 8000;
 const int _minCaracteres = 40;
 const int _maxFigures = 30;
@@ -103,25 +102,13 @@ String _verifierEtJoindre(List<String> textes) {
   return complet;
 }
 
-/// Tronque partie par partie pour garder des morceaux cohérents (une page
-/// reste une page) sans dépasser la limite mémoire.
-({List<ExtractedPart> parts, String text, bool truncated}) _limiter(
+/// Le texte extrait reste intégralement sur l'appareil (aucune troncature) :
+/// seule la partie cochée pour une génération est ensuite envoyée à l'IA.
+({List<ExtractedPart> parts, String text, bool truncated}) _assembler(
   List<ExtractedPart> parts,
 ) {
-  final total = parts.fold<int>(0, (sum, part) => sum + part.text.length);
-  final tronque = total > _maxCaracteres;
-  var restant = _maxCaracteres;
-  final limitees = <ExtractedPart>[];
-  for (final part in parts) {
-    final garde = restant < part.text.length ? restant : part.text.length;
-    final morceau = garde > 0 ? part.text.substring(0, garde) : '';
-    restant -= morceau.length;
-    limitees.add(
-      ExtractedPart(index: part.index, label: part.label, text: morceau),
-    );
-  }
-  final text = _verifierEtJoindre([for (final part in limitees) part.text]);
-  return (parts: limitees, text: text, truncated: tronque);
+  final text = _verifierEtJoindre([for (final part in parts) part.text]);
+  return (parts: parts, text: text, truncated: false);
 }
 
 List<String> _splitText(String text, int max) {
@@ -190,7 +177,7 @@ ExtractResult _extraireTexte(Uint8List bytes, String filename) {
       ExtractedPart(index: index, label: 'Partie $index', text: _nettoyer(bloc)),
     );
   }
-  final limite = _limiter(parts);
+  final limite = _assembler(parts);
   return ExtractResult(
     text: limite.text,
     chars: limite.text.length,
@@ -227,7 +214,7 @@ ExtractResult _extraireDocx(Uint8List bytes, String filename) {
       ),
     );
   }
-  final limite = _limiter(parts);
+  final limite = _assembler(parts);
   return ExtractResult(
     text: limite.text,
     chars: limite.text.length,
@@ -265,7 +252,7 @@ ExtractResult _extrairePptx(Uint8List bytes, String filename) {
       ExtractedPart(index: i + 1, label: 'Diapositive ${i + 1}', text: texte),
     );
   }
-  final limite = _limiter(parts);
+  final limite = _assembler(parts);
   return ExtractResult(
     text: limite.text,
     chars: limite.text.length,
@@ -330,7 +317,7 @@ Future<ExtractResult> _extrairePdf(String path, String filename) async {
       textes.add(texte);
       parts.add(ExtractedPart(index: i + 1, label: 'Page ${i + 1}', text: texte));
     }
-    final limite = _limiter(parts);
+    final limite = _assembler(parts);
     final figures = await _extraireFigures(document, textes, path);
     return ExtractResult(
       text: limite.text,

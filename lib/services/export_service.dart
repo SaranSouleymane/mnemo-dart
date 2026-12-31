@@ -359,14 +359,29 @@ class ExportService {
       case StudyKind.exercises:
         return [
           for (var index = 0; index < set.exercises.length; index++) ...[
-            pw.Text('${index + 1}. ${set.exercises[index].question}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
-            pw.SizedBox(height: 6),
+            pw.Text(
+              'Exercice ${index + 1}',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+            ),
+            pw.SizedBox(height: 3),
+            ..._markdownWidgets(set.exercises[index].question),
+            pw.SizedBox(height: 4),
             pw.Container(
               padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(color: PdfColors.grey100, borderRadius: pw.BorderRadius.circular(5)),
-              child: pw.Text(set.exercises[index].answer, style: const pw.TextStyle(fontSize: 10)),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'Correction',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+                  ),
+                  pw.SizedBox(height: 4),
+                  ..._markdownWidgets(set.exercises[index].answer),
+                ],
+              ),
             ),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 14),
           ],
         ];
     }

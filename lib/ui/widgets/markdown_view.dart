@@ -6,15 +6,31 @@ import '../../core/theme.dart';
 /// L'IA produit toujours ce sous-ensemble, donc une librairie complète
 /// alourdirait l'app pour aucun gain visuel.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView({super.key, required this.markdown, this.compact = false});
+  const MarkdownView({
+    super.key,
+    required this.markdown,
+    this.compact = false,
+    this.baseStyle,
+  });
 
   final String markdown;
   final bool compact;
+
+  /// Style de base des paragraphes et listes. Les titres gardent le leur.
+  final TextStyle? baseStyle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final blocks = _parse(markdown);
+    final body = theme.textTheme.bodyMedium
+        ?.copyWith(fontSize: compact ? 13.5 : 14.5, height: 1.55)
+        .merge(baseStyle);
+    final paragraphStyle = body?.copyWith(
+      height: baseStyle?.height ?? (compact ? 1.55 : 1.6),
+    );
+    final numberSize = body?.fontSize ?? 13.5;
+    final bulletTop = body?.fontSize != null ? body!.fontSize! * 0.55 : 8.0;
     final widgets = <Widget>[];
     for (final block in blocks) {
       switch (block.type) {
@@ -43,46 +59,37 @@ class MarkdownView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  margin: const EdgeInsets.only(top: 8, right: 10),
+                  margin: EdgeInsets.only(top: bulletTop, right: 10),
                   width: 5,
                   height: 5,
                   decoration: BoxDecoration(color: MnemoColors.primary, shape: BoxShape.circle),
                 ),
                 Expanded(
-                  child: _rich(
-                    context,
-                    block.text,
-                    theme.textTheme.bodyMedium?.copyWith(fontSize: compact ? 13.5 : 14.5, height: 1.55),
-                  ),
+                  child: _rich(context, block.text, body),
                 ),
               ],
             ),
           ));
           break;
         case _BlockType.numbered:
+          final largeur = 24.0 + (numberSize - 13.5).clamp(0.0, 20.0) * block.index!.length;
           widgets.add(Padding(
             padding: const EdgeInsets.only(bottom: 5),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 24,
+                  width: largeur,
                   child: Text(
                     '${block.index}.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
+                    style: body?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: MnemoColors.primary,
-                      fontSize: 13.5,
-                      height: 1.55,
                     ),
                   ),
                 ),
                 Expanded(
-                  child: _rich(
-                    context,
-                    block.text,
-                    theme.textTheme.bodyMedium?.copyWith(fontSize: compact ? 13.5 : 14.5, height: 1.55),
-                  ),
+                  child: _rich(context, block.text, body),
                 ),
               ],
             ),
@@ -98,11 +105,9 @@ class MarkdownView extends StatelessWidget {
             child: _rich(
               context,
               block.text,
-              theme.textTheme.bodyMedium?.copyWith(
+              body?.copyWith(
                 fontStyle: FontStyle.italic,
                 color: MnemoColors.textMuted,
-                fontSize: 13.5,
-                height: 1.5,
               ),
             ),
           ));
@@ -116,11 +121,7 @@ class MarkdownView extends StatelessWidget {
         case _BlockType.paragraph:
           widgets.add(Padding(
             padding: const EdgeInsets.only(bottom: 9),
-            child: _rich(
-              context,
-              block.text,
-              theme.textTheme.bodyMedium?.copyWith(fontSize: compact ? 13.5 : 14.5, height: 1.6),
-            ),
+            child: _rich(context, block.text, paragraphStyle),
           ));
           break;
       }
@@ -131,25 +132,32 @@ class MarkdownView extends StatelessWidget {
   Text _rich(BuildContext context, String text, TextStyle? style) {
     final base = style ?? Theme.of(context).textTheme.bodyMedium!;
     final spans = <TextSpan>[];
-    final pattern = RegExp(r'\*\*(.+?)\*\*|`(.+?)`');
+    final pattern = RegExp(
+      r'\*\*(.+?)\*\*|__(?!\s)(.+?)(?<!\s)__|`(.+?)`|\*(?!\s)(.+?)(?<!\s)\*',
+    );
     var cursor = 0;
     for (final match in pattern.allMatches(text)) {
       if (match.start > cursor) {
         spans.add(TextSpan(text: text.substring(cursor, match.start)));
       }
-      if (match.group(1) != null) {
+      if (match.group(1) != null || match.group(2) != null) {
         spans.add(TextSpan(
-          text: match.group(1),
-          style: base.copyWith(fontWeight: FontWeight.w700, color: MnemoColors.text),
+          text: match.group(1) ?? match.group(2),
+          style: base.copyWith(fontWeight: FontWeight.w700, color: base.color ?? MnemoColors.text),
         ));
-      } else {
+      } else if (match.group(3) != null) {
         spans.add(TextSpan(
-          text: match.group(2),
+          text: match.group(3),
           style: base.copyWith(
             fontFamily: 'monospace',
             fontSize: base.fontSize != null ? base.fontSize! - 1 : null,
             backgroundColor: MnemoColors.background,
           ),
+        ));
+      } else {
+        spans.add(TextSpan(
+          text: match.group(4),
+          style: base.copyWith(fontStyle: FontStyle.italic),
         ));
       }
       cursor = match.end;
@@ -167,7 +175,7 @@ class MarkdownView extends StatelessWidget {
 
     void flush() {
       if (buffer.isEmpty) return;
-      final text = buffer.join(' ').trim();
+      final text = buffer.join('\n').trim();
       if (text.isNotEmpty) blocks.add(_Block(_BlockType.paragraph, _clean(text)));
       buffer.clear();
     }

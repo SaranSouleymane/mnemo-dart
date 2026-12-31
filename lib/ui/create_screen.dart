@@ -154,10 +154,10 @@ class _CreateScreenState extends State<CreateScreen> {
       if (prepared.truncated) {
         showToast(
           context,
-          'Cours très long : le texte enregistré s\'arrête à 500 000 caractères.',
+          "Cours très long : le texte extrait par le serveur s'arrête à 500 000 caractères.",
         );
       }
-      if (SourceScope.isLarge(parts.length)) {
+      if (SourceScope.isLarge(parts.length) || SourceScope.isVolumineux(parts)) {
         await _openScope(app, prepared.source, parts);
       }
     } on ApiException catch (error) {
@@ -544,6 +544,14 @@ class _CreateScreenState extends State<CreateScreen> {
         setState(() => _error = 'Aucune partie sélectionnée ne contient du texte.');
         return;
       }
+      if (sourceText.length > SourceScope.maxCaracteres) {
+        setState(
+          () => _error =
+              'Ce cours dépasse ${charsLabel(SourceScope.maxCaracteres)} : choisis les parties à '
+              'générer, puis génère le reste dans une autre passe.',
+        );
+        return;
+      }
       title = source.title;
       for (final figure in source.figures) {
         if (_selection != null && !_selection!.contains(figure.page)) continue;
@@ -889,6 +897,8 @@ class _ScopeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = source.partsKind.isEmpty ? 'part' : source.partsKind;
     final chars = SourceScope.charCount(parts, selection);
+    final trop = SourceScope.isVolumineux(parts);
+    final budget = charsLabel(SourceScope.maxCaracteres);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       child: Row(
@@ -911,10 +921,14 @@ class _ScopeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  selection == null
-                      ? 'Tout le texte sera envoyé à l\'IA · ${charsLabel(chars)}'
-                      : 'Seules ces parties seront envoyées à l\'IA · ${charsLabel(chars)}',
-                  maxLines: 1,
+                  selection == null && trop
+                      ? 'Cours très volumineux : choisis les parties à envoyer ($budget max par génération)'
+                      : selection == null
+                          ? 'Tout le texte sera envoyé à l\'IA · ${charsLabel(chars)}'
+                          : trop
+                              ? 'Seules ces parties seront envoyées à l\'IA · ${charsLabel(chars)} sur $budget'
+                              : 'Seules ces parties seront envoyées à l\'IA · ${charsLabel(chars)}',
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
                 ),

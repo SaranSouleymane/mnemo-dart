@@ -27,6 +27,23 @@ void main() {
       final reconstitue = lots.join().replaceAll(RegExp(r'\s'), '');
       expect(reconstitue, texte.replaceAll(RegExp(r'\s'), ''));
     });
+
+    test('des paragraphes très longs restent complets sous la limite par requête', () {
+      final texte = List.generate(
+        17,
+        (index) => 'Bloc $index. ${'x' * 29000}',
+      ).join('\n\n');
+      expect(texte.length, lessThanOrEqualTo(ChunkedGeneration.maxCaracteres));
+      expect(texte.length, greaterThan(480000));
+      final lots = ChunkedGeneration.decouper(texte);
+      expect(lots.length, lessThanOrEqualTo(ChunkedGeneration.lotsMax));
+      expect(lots.length, greaterThan(1));
+      for (final lot in lots) {
+        expect(lot.length, lessThanOrEqualTo(ChunkedGeneration.maxParRequete));
+      }
+      final reconstitue = lots.join().replaceAll(RegExp(r'\s'), '');
+      expect(reconstitue, texte.replaceAll(RegExp(r'\s'), ''));
+    });
   });
 
   group('fusionner', () {

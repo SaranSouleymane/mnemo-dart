@@ -500,9 +500,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   String _texteDepuis(Uint8List bytes) {
-    var text = utf8.decode(bytes, allowMalformed: true).trim();
-    if (text.length > 500000) text = text.substring(0, 500000);
-    return text;
+    return utf8.decode(bytes, allowMalformed: true).trim();
   }
 
   String _titreDepuisNom(String nom) {
