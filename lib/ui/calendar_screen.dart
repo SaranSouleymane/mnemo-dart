@@ -578,7 +578,7 @@ class _ExamCard extends StatelessWidget {
     } else {
       planning =
           '$faites/${sessions.length} session${sessions.length > 1 ? 's' : ''} '
-          'terminée${faites > 1 ? 's' : ''} · ${exam.dailyMinutes} min par jour';
+          'terminée${sessions.length > 1 ? 's' : ''} · ${exam.dailyMinutes} min par jour';
     }
     return AppCard(
       padding: const EdgeInsets.all(14),

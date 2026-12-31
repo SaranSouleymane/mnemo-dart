@@ -44,10 +44,13 @@ class _LocalPdfViewState extends State<LocalPdfView> {
   String? _error;
 
   Map<int, List<PdfAnnotation>> _annotations = {};
+  Map<int, List<PdfAnnotation>> _sauvegarde = {};
   final List<Map<int, List<PdfAnnotation>>> _undo = [];
   final List<Map<int, List<PdfAnnotation>>> _redo = [];
   String _couleurSurbrillance = pdfCouleurSurbrillanceDefaut;
   String _couleurSoulignement = pdfCouleurSoulignementDefaut;
+  String _surbrillanceSauvee = pdfCouleurSurbrillanceDefaut;
+  String _soulignementSauve = pdfCouleurSoulignementDefaut;
 
   PdfTextSelection? _selection;
   String _texteSelection = '';
@@ -61,6 +64,9 @@ class _LocalPdfViewState extends State<LocalPdfView> {
     _annotations = etat.annotations;
     _couleurSurbrillance = etat.surbrillance;
     _couleurSoulignement = etat.soulignement;
+    _sauvegarde = _copieAnnotations();
+    _surbrillanceSauvee = _couleurSurbrillance;
+    _soulignementSauve = _couleurSoulignement;
     widget.controller.attacher(_enregistrerAnnotations);
   }
 
@@ -83,7 +89,29 @@ class _LocalPdfViewState extends State<LocalPdfView> {
   // Annotations
   // ------------------------------------------------------------------
   void _notifierModifs() {
-    widget.controller.signalerModifs(true);
+    widget.controller.signalerModifs(!_etatEnregistre());
+  }
+
+  bool _etatEnregistre() {
+    if (_couleurSurbrillance != _surbrillanceSauvee ||
+        _couleurSoulignement != _soulignementSauve) {
+      return false;
+    }
+    if (_annotations.length != _sauvegarde.length) return false;
+    for (final entree in _annotations.entries) {
+      final autre = _sauvegarde[entree.key];
+      if (autre == null || autre.length != entree.value.length) return false;
+      for (var i = 0; i < entree.value.length; i++) {
+        final a = entree.value[i];
+        final b = autre[i];
+        if (a.type != b.type || a.couleur != b.couleur) return false;
+        if (a.rects.length != b.rects.length) return false;
+        for (var j = 0; j < a.rects.length; j++) {
+          if (a.rects[j] != b.rects[j]) return false;
+        }
+      }
+    }
+    return true;
   }
 
   Future<bool> _enregistrerAnnotations() async {
@@ -97,9 +125,16 @@ class _LocalPdfViewState extends State<LocalPdfView> {
     );
     if (!mounted) return ok;
     if (ok) {
+      _sauvegarde = _copieAnnotations();
+      _surbrillanceSauvee = _couleurSurbrillance;
+      _soulignementSauve = _couleurSoulignement;
       widget.controller.signalerModifs(false);
       setState(() {});
-      showToast(context, 'Annotations enregistrées.');
+      // Avec un marquage « lu » en attente, c'est le message global de
+      // l'écran qui confirme l'enregistrement des deux à la fois.
+      if (!widget.controller.marqueEnAttente) {
+        showToast(context, 'Annotations enregistrées.');
+      }
     } else {
       showToast(context, 'Impossible d\'enregistrer les annotations.');
     }

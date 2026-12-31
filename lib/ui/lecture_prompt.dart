@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/reading_progress.dart';
 import '../models/study_set.dart';
 import '../state/app_state.dart';
 import 'create_screen.dart';
@@ -32,20 +33,25 @@ Future<void> proposerSuiteApresLecture(
           (set) => set.kind == StudyKind.exercises && set.exercises.isNotEmpty,
         )
         .toList();
-    final pourcent = ((app.readingFor(sourceId)?.fraction ?? 0) * 100)
-        .round()
-        .clamp(80, 100);
+    final fraction = app.readingFor(sourceId)?.fraction ?? 0;
+    final termine = fraction >= ReadingProgress.seuil;
+    final pourcent = (fraction * 100).round().clamp(80, 100);
     final choix = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Cours lu à $pourcent %'),
+        title: Text(
+          termine ? 'Cours lu à $pourcent %' : 'Cours marqué comme lu',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Tu as bien avancé sur « ${source.title} ». Comment veux-tu '
-              'vérifier que c\'est acquis ?',
+              termine
+                  ? 'Tu as bien avancé sur « ${source.title} ». Comment veux-tu '
+                      'vérifier que c\'est acquis ?'
+                  : 'Tu as marqué « ${source.title} » comme lu. Comment veux-tu '
+                      'vérifier que c\'est acquis ?',
               style: const TextStyle(height: 1.5),
             ),
             const SizedBox(height: 16),
