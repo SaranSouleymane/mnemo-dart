@@ -445,6 +445,9 @@ class _LocalPdfViewState extends State<LocalPdfView> {
         backgroundColor: MnemoColors.background,
         margin: 12,
         layoutPages: continuous ? null : _dispositionHorizontale,
+        // Sans cela, pdfrx garde l'inertie de l'InteractiveViewer (très courte) :
+        // le glissement s'arrête après quelques pages même avec un geste rapide.
+        scrollPhysics: PdfViewerParams.getScrollPhysics(context),
         pagePaintCallbacks: [_peindreAnnotations],
         textSelectionParams: PdfTextSelectionParams(
           enabled: true,
