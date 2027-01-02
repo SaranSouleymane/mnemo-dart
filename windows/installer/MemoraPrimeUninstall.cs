@@ -112,6 +112,8 @@ namespace MemoraPrimeUninstall
             return null;
         }
 
+        // L'installation peut se trouver dans un dossier choisi librement : on refuse
+        // seulement la racine d'un lecteur (le dossier courant du désinstalleur est supprimé).
         private static bool IsSafeInstallDir(string dir)
         {
             if (string.IsNullOrEmpty(dir)) return false;
@@ -122,7 +124,7 @@ namespace MemoraPrimeUninstall
             if (string.Equals(full, root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
             string leaf = Path.GetFileName(full);
             if (string.IsNullOrEmpty(leaf)) return false;
-            return leaf.IndexOf("memora", StringComparison.OrdinalIgnoreCase) >= 0;
+            return true;
         }
 
         private static bool IsAppRunning()

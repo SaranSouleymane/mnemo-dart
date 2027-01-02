@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -44,25 +45,89 @@ namespace MemoraPrimeSetup
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Memora Prime");
         }
 
-        public static bool IsSafeInstallDir(string dir)
+        // Dossier choisi librement par l'utilisateur : on refuse seulement la racine
+        // d'un lecteur et les dossiers système (le contenu du dossier cible est remplacé à l'installation).
+        public static bool IsValidInstallDir(string dir)
         {
             if (string.IsNullOrEmpty(dir)) return false;
             string full;
-            try { full = Path.GetFullPath(dir).TrimEnd('\\'); } catch { return false; }
+            try { full = Path.GetFullPath(dir.Trim().Trim('"')); } catch { return false; }
+            full = full.TrimEnd('\\');
             string root = Path.GetPathRoot(full);
             if (string.IsNullOrEmpty(root)) return false;
             if (string.Equals(full, root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
             string leaf = Path.GetFileName(full);
-            if (string.IsNullOrEmpty(leaf)) return false;
-            return leaf.IndexOf("memora", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (string.IsNullOrEmpty(leaf) || leaf == "." || leaf == "..") return false;
+
+            Environment.SpecialFolder[] interdits = new Environment.SpecialFolder[] {
+                Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles,
+                Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.UserProfile,
+                Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyDocuments
+            };
+            string[] systeme = new string[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                Environment.GetFolderPath(Environment.SpecialFolder.System)
+            };
+            foreach (Environment.SpecialFolder sf in interdits)
+            {
+                string f = Environment.GetFolderPath(sf);
+                if (string.IsNullOrEmpty(f)) continue;
+                string ff = f.TrimEnd('\\');
+                if (string.Equals(full, ff, StringComparison.OrdinalIgnoreCase)) return false;
+                if (string.Equals(full, Path.Combine(ff, "Programs"), StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            foreach (string f in systeme)
+            {
+                if (string.IsNullOrEmpty(f)) continue;
+                string ff = f.TrimEnd('\\');
+                if (full.StartsWith(ff + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
+        }
+
+        public static bool IsPreviousInstall(string dir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+                if (File.Exists(Path.Combine(dir, UninstallerName))) return true;
+                return File.Exists(Path.Combine(dir, AppExeName)) && File.Exists(Path.Combine(dir, "flutter_windows.dll"));
+            }
+            catch { return false; }
+        }
+
+        public static bool IsSafeInstallDir(string dir)
+        {
+            if (!IsValidInstallDir(dir)) return false;
+            string full = NormaliserDossier(dir);
+            if (!Directory.Exists(full)) return true;
+            bool vide;
+            try { vide = Directory.GetFileSystemEntries(full).Length == 0; } catch { return false; }
+            return vide || IsPreviousInstall(full);
         }
 
         public static string ResolveInstallDir(string dirOverride)
         {
-            if (!string.IsNullOrEmpty(dirOverride)) return Path.GetFullPath(dirOverride);
+            if (!string.IsNullOrEmpty(dirOverride)) return NormaliserDossier(dirOverride);
             string reg = ReadInstallDir();
-            if (IsSafeInstallDir(reg)) return Path.GetFullPath(reg);
+            string regNorm = NormaliserDossier(reg);
+            if (IsValidInstallDir(regNorm) && Directory.Exists(regNorm)) return regNorm;
             return DefaultInstallDir();
+        }
+
+        public static string NormaliserDossier(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return "";
+            try
+            {
+                string full = Path.GetFullPath(dir.Trim().Trim('"'));
+                // Une racine de lecteur ("C:\") est gardée telle quelle : la retirer donnerait
+                // "C:", que GetFullPath résoudrait vers le dossier courant du lecteur.
+                if (string.Equals(full, Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase)) return full;
+                return full.TrimEnd('\\');
+            }
+            catch { return dir.Trim(); }
         }
 
         private static string ReadInstallDir()
@@ -91,8 +156,13 @@ namespace MemoraPrimeSetup
 
         public static void DoInstall(string dir, string version, IProgress<int> progress)
         {
-            dir = Path.GetFullPath(dir).TrimEnd('\\');
-            if (!IsSafeInstallDir(dir)) throw new InvalidOperationException("Dossier d'installation refusé : " + dir);
+            dir = NormaliserDossier(dir);
+            if (!IsValidInstallDir(dir)) throw new InvalidOperationException("Dossier d'installation refusé : " + dir);
+            if (Directory.Exists(dir) && !IsSafeInstallDir(dir))
+                throw new InvalidOperationException("Le dossier choisi contient déjà des fichiers qui n'appartiennent pas à " + AppName + " : " + dir);
+
+            string ancien = ReadInstallDir();
+            if (!string.IsNullOrEmpty(ancien)) ancien = NormaliserDossier(ancien);
 
             // Mise à jour en place : l'ancien dossier d'installation est remplacé.
             // Les données de l'application vivent dans %APPDATA% et ne sont jamais touchées.
@@ -104,7 +174,25 @@ namespace MemoraPrimeSetup
             WriteUninstaller(dir);
             CreateShortcuts(dir);
             WriteRegistry(dir, version);
+            NettoyerAncienDossier(ancien, dir);
             Report(progress, 100);
+        }
+
+        private static void NettoyerAncienDossier(string ancien, string nouveau)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(ancien)) return;
+                if (string.Equals(ancien, nouveau, StringComparison.OrdinalIgnoreCase)) return;
+                if (!IsValidInstallDir(ancien) || !Directory.Exists(ancien)) return;
+                if (!IsPreviousInstall(ancien)) return;
+                if ((nouveau + "\\").StartsWith(ancien + "\\", StringComparison.OrdinalIgnoreCase)) return;
+                DeleteDirectoryRobust(ancien);
+            }
+            catch
+            {
+                // Un ancien dossier impossible à retirer ne doit pas annuler l'installation.
+            }
         }
 
         private static void ExtractPayload(string dir, IProgress<int> progress)
@@ -348,13 +436,14 @@ namespace MemoraPrimeSetup
         private static readonly Color TexteAttenue = Color.FromArgb(0x67, 0x71, 0x6D);
         private static readonly Color Bordure = Color.FromArgb(0xE6, 0xE9, 0xE5);
 
-        private readonly string installDir;
+        private string installDir;
         private readonly string version;
         private Step step = Step.Welcome;
 
         private Label headingLabel;
         private Label bodyLabel;
-        private Label pathLabel;
+        private TextBox dirBox;
+        private Button browseButton;
         private Label noteLabel;
         private Label statusLabel;
         private TealProgressBar progressBar;
@@ -443,22 +532,37 @@ namespace MemoraPrimeSetup
             bodyLabel.UseMnemonic = false;
             Controls.Add(bodyLabel);
 
-            pathLabel = new Label();
-            pathLabel.Location = new Point(32, 200);
-            pathLabel.Size = new Size(476, 36);
-            pathLabel.BackColor = Color.White;
-            pathLabel.ForeColor = Texte;
-            pathLabel.BorderStyle = BorderStyle.FixedSingle;
-            pathLabel.Padding = new Padding(8, 6, 8, 6);
-            pathLabel.TextAlign = ContentAlignment.MiddleLeft;
-            pathLabel.AutoEllipsis = true;
-            Controls.Add(pathLabel);
+            dirBox = new TextBox();
+            dirBox.Location = new Point(32, 208);
+            dirBox.Size = new Size(372, 26);
+            dirBox.BackColor = Color.White;
+            dirBox.ForeColor = Texte;
+            dirBox.BorderStyle = BorderStyle.FixedSingle;
+            dirBox.Text = installDir;
+            Controls.Add(dirBox);
+
+            browseButton = new Button();
+            browseButton.Location = new Point(412, 207);
+            browseButton.Size = new Size(96, 28);
+            browseButton.FlatStyle = FlatStyle.Flat;
+            browseButton.FlatAppearance.BorderSize = 1;
+            browseButton.FlatAppearance.BorderColor = Bordure;
+            browseButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(0xEE, 0xF3, 0xF1);
+            browseButton.FlatAppearance.MouseDownBackColor = Bordure;
+            browseButton.BackColor = Color.White;
+            browseButton.ForeColor = Texte;
+            browseButton.Font = new Font("Segoe UI", 9.75f, FontStyle.Regular, GraphicsUnit.Point);
+            browseButton.Cursor = Cursors.Hand;
+            browseButton.Text = "Parcourir…";
+            browseButton.UseVisualStyleBackColor = false;
+            browseButton.Click += delegate { BrowseDir(); };
+            Controls.Add(browseButton);
 
             noteLabel = new Label();
             noteLabel.Location = new Point(32, 250);
             noteLabel.Size = new Size(476, 48);
             noteLabel.ForeColor = TexteAttenue;
-            noteLabel.Text = "Une version déjà installée est remplacée sur place. Tes cours, flashcards et réglages sont conservés.";
+            noteLabel.Text = "Une version déjà installée est remplacée. Si tu changes de dossier, l'ancienne copie est retirée ; tes cours et réglages sont conservés.";
             Controls.Add(noteLabel);
 
             statusLabel = new Label();
@@ -533,7 +637,8 @@ namespace MemoraPrimeSetup
 
             headingLabel.Visible = !installing;
             bodyLabel.Visible = welcome || done;
-            pathLabel.Visible = welcome;
+            dirBox.Visible = welcome;
+            browseButton.Visible = welcome;
             noteLabel.Visible = welcome;
             statusLabel.Visible = installing;
             progressBar.Visible = installing;
@@ -546,9 +651,10 @@ namespace MemoraPrimeSetup
             if (welcome)
             {
                 headingLabel.Text = "Installer " + Installer.AppName + " sur cet ordinateur";
-                bodyLabel.Size = new Size(476, 30);
-                bodyLabel.Text = Installer.AppName + " sera installé dans le dossier ci-dessous.";
-                pathLabel.Text = installDir;
+                bodyLabel.Size = new Size(476, 44);
+                bodyLabel.Text = Installer.AppName + " sera installé dans le dossier ci-dessous. Tu peux le modifier ou en choisir un autre.";
+                dirBox.Text = installDir;
+                dirBox.Select(0, 0);
                 primaryButton.Text = "Installer";
                 AcceptButton = primaryButton;
             }
@@ -574,14 +680,41 @@ namespace MemoraPrimeSetup
             else if (step == Step.Done) Finish();
         }
 
+        private void BrowseDir()
+        {
+            bool annule;
+            string choisi = DossierDialog.Choisir(this, dirBox.Text.Trim(), out annule);
+            if (!annule && !string.IsNullOrEmpty(choisi))
+            {
+                dirBox.Text = choisi.TrimEnd('\\');
+                dirBox.SelectionStart = dirBox.Text.Length;
+            }
+        }
+
         private void StartInstall()
         {
+            string choisi = Installer.NormaliserDossier(dirBox.Text);
+            if (!Installer.IsValidInstallDir(choisi))
+            {
+                MessageBox.Show(this, "Le dossier d'installation est invalide.\nChoisis un dossier différent de la racine d'un lecteur ou d'un dossier système.", Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dirBox.Focus();
+                dirBox.SelectAll();
+                return;
+            }
+            if (Directory.Exists(choisi) && !Installer.IsSafeInstallDir(choisi))
+            {
+                MessageBox.Show(this, "Le dossier choisi contient déjà des fichiers qui n'appartiennent pas à " + Installer.AppName + ".\n\nChoisis un nouveau dossier ou un dossier vide pour ne rien écraser.", Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dirBox.Focus();
+                dirBox.SelectAll();
+                return;
+            }
             if (Installer.IsAppRunning())
             {
                 MessageBox.Show(this, Installer.AppName + " est ouvert. Ferme l'application puis relance l'installation pour appliquer la mise à jour.", Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
+            installDir = choisi;
             step = Step.Installing;
             ApplyStep();
 
@@ -642,6 +775,141 @@ namespace MemoraPrimeSetup
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
             if (step == Step.Installing) e.Cancel = true;
+        }
+    }
+
+    // Dialogue « Choisir un dossier » moderne (IFileOpenDialog avec FOS_PICKFOLDERS).
+    internal static class DossierDialog
+    {
+        private const uint FOS_NOCHANGEDIR = 0x00000008;
+        private const uint FOS_PICKFOLDERS = 0x00000020;
+        private const uint FOS_FORCEFILESYSTEM = 0x00000040;
+        private const uint FOS_PATHMUSTEXIST = 0x00000800;
+        private const uint SIGDN_FILESYSPATH = 0x80058000;
+
+        [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileDialog
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+            void AddPlace(IShellItem psi, int alignment);
+            void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+        }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItem psi, uint hint, out int piOrder);
+        }
+
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        private class CoclasseFileOpenDialog
+        {
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        private static extern IShellItem SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string pszPath, IntPtr pbc, ref Guid riid);
+
+        private static string DossierExistant(string depart)
+        {
+            string d = depart == null ? "" : depart.Trim();
+            try
+            {
+                while (!string.IsNullOrEmpty(d) && !Directory.Exists(d))
+                {
+                    string parent = Path.GetDirectoryName(d);
+                    if (string.IsNullOrEmpty(parent) || parent == d) return "";
+                    d = parent;
+                }
+                return Directory.Exists(d) ? d : "";
+            }
+            catch { return ""; }
+        }
+
+        public static string Choisir(IWin32Window owner, string depart, out bool annule)
+        {
+            annule = false;
+            try
+            {
+                IFileDialog dlg = (IFileDialog)new CoclasseFileOpenDialog();
+                uint opts;
+                dlg.GetOptions(out opts);
+                dlg.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+                dlg.SetTitle("Choisir le dossier d'installation de Memora Prime");
+                dlg.SetOkButtonLabel("Choisir ce dossier");
+                try
+                {
+                    string dossierDepart = DossierExistant(depart);
+                    if (!string.IsNullOrEmpty(dossierDepart))
+                    {
+                        Guid iid = typeof(IShellItem).GUID;
+                        IShellItem dossier = SHCreateItemFromParsingName(dossierDepart, IntPtr.Zero, ref iid);
+                        if (dossier != null) dlg.SetFolder(dossier);
+                    }
+                }
+                catch { }
+
+                int hr = dlg.Show(owner == null ? IntPtr.Zero : owner.Handle);
+                if (hr != 0)
+                {
+                    annule = true;
+                    return null;
+                }
+                IShellItem res;
+                dlg.GetResult(out res);
+                if (res == null)
+                {
+                    annule = true;
+                    return null;
+                }
+                string chemin;
+                res.GetDisplayName(SIGDN_FILESYSPATH, out chemin);
+                if (string.IsNullOrEmpty(chemin))
+                {
+                    annule = true;
+                    return null;
+                }
+                return chemin;
+            }
+            catch
+            {
+                // Repli : ancien dialogue de dossier si l'API moderne est indisponible.
+                annule = false;
+                using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+                {
+                    dlg.Description = "Choisir le dossier d'installation de Memora Prime";
+                    dlg.ShowNewFolderButton = true;
+                    string dossierDepart = DossierExistant(depart);
+                    try { if (!string.IsNullOrEmpty(dossierDepart)) dlg.SelectedPath = dossierDepart; } catch { }
+                    if (dlg.ShowDialog(owner) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath)) return dlg.SelectedPath;
+                    annule = true;
+                    return null;
+                }
+            }
         }
     }
 
