@@ -1,7 +1,7 @@
 name: mnemo_app
 description: "Memora Prime — réviser autrement : cours, fiches, flashcards et QCM générés par IA."
 publish_to: 'none'
-version: 1.9.0-test+22
+version: 1.9.0-test+23
 
 environment:
   sdk: ^3.11.5
