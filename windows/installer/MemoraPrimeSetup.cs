@@ -97,14 +97,40 @@ namespace MemoraPrimeSetup
             catch { return false; }
         }
 
+        // Un dossier ne peut recevoir l'installation sur place que s'il n'existe pas, s'il est
+        // vide, ou s'il contient déjà Memora Prime (mise à jour en place).
+        public static bool DossierDisponible(string dir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir)) return false;
+                if (!Directory.Exists(dir)) return true;
+                if (IsPreviousInstall(dir)) return true;
+                return Directory.GetFileSystemEntries(dir).Length == 0;
+            }
+            catch { return false; }
+        }
+
+        // Dossier final : un dossier non vide qui n'est pas une installation Memora Prime
+        // reçoit un nouveau sous-dossier « Memora Prime » (ou « Memora Prime (2) », etc.).
+        public static string DossierCible(string dir)
+        {
+            string choisi = NormaliserDossier(dir);
+            if (!IsValidInstallDir(choisi)) return null;
+            if (DossierDisponible(choisi)) return choisi;
+            for (int i = 1; i < 100; i++)
+            {
+                string nom = i == 1 ? AppName : AppName + " (" + i + ")";
+                string candidat = Path.Combine(choisi, nom);
+                if (DossierDisponible(candidat)) return candidat;
+            }
+            return null;
+        }
+
         public static bool IsSafeInstallDir(string dir)
         {
             if (!IsValidInstallDir(dir)) return false;
-            string full = NormaliserDossier(dir);
-            if (!Directory.Exists(full)) return true;
-            bool vide;
-            try { vide = Directory.GetFileSystemEntries(full).Length == 0; } catch { return false; }
-            return vide || IsPreviousInstall(full);
+            return DossierDisponible(NormaliserDossier(dir));
         }
 
         public static string ResolveInstallDir(string dirOverride)
@@ -392,6 +418,11 @@ namespace MemoraPrimeSetup
 
             string version = Installer.CurrentVersion();
             string dir = Installer.ResolveInstallDir(dirOverride);
+            if (!string.IsNullOrEmpty(dirOverride))
+            {
+                string cible = Installer.DossierCible(dir);
+                if (cible != null) dir = cible;
+            }
             if (!Installer.IsSafeInstallDir(dir))
             {
                 if (!silent) MessageBox.Show("Dossier d'installation invalide :\n" + dir, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -560,9 +591,9 @@ namespace MemoraPrimeSetup
 
             noteLabel = new Label();
             noteLabel.Location = new Point(32, 250);
-            noteLabel.Size = new Size(476, 48);
+            noteLabel.Size = new Size(476, 56);
             noteLabel.ForeColor = TexteAttenue;
-            noteLabel.Text = "Une version déjà installée est remplacée. Si tu changes de dossier, l'ancienne copie est retirée ; tes cours et réglages sont conservés.";
+            noteLabel.Text = "Un dossier non vide reçoit un nouveau sous-dossier « Memora Prime ». Une version déjà installée est remplacée ; si tu changes de dossier, l'ancienne copie est retirée. Tes cours et réglages sont conservés.";
             Controls.Add(noteLabel);
 
             statusLabel = new Label();
@@ -686,7 +717,8 @@ namespace MemoraPrimeSetup
             string choisi = DossierDialog.Choisir(this, dirBox.Text.Trim(), out annule);
             if (!annule && !string.IsNullOrEmpty(choisi))
             {
-                dirBox.Text = choisi.TrimEnd('\\');
+                string cible = Installer.DossierCible(choisi);
+                dirBox.Text = cible != null ? cible : choisi.TrimEnd('\\');
                 dirBox.SelectionStart = dirBox.Text.Length;
             }
         }
@@ -701,9 +733,12 @@ namespace MemoraPrimeSetup
                 dirBox.SelectAll();
                 return;
             }
-            if (Directory.Exists(choisi) && !Installer.IsSafeInstallDir(choisi))
+            // Dossier non vide et étranger à Memora Prime : l'installation se fait dans
+            // un nouveau sous-dossier « Memora Prime » créé dedans.
+            string cible = Installer.DossierCible(choisi);
+            if (cible == null)
             {
-                MessageBox.Show(this, "Le dossier choisi contient déjà des fichiers qui n'appartiennent pas à " + Installer.AppName + ".\n\nChoisis un nouveau dossier ou un dossier vide pour ne rien écraser.", Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Impossible de créer un dossier d'installation dans :\n" + choisi, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 dirBox.Focus();
                 dirBox.SelectAll();
                 return;
@@ -714,7 +749,7 @@ namespace MemoraPrimeSetup
                 return;
             }
 
-            installDir = choisi;
+            installDir = cible;
             step = Step.Installing;
             ApplyStep();
 
@@ -752,7 +787,18 @@ namespace MemoraPrimeSetup
         {
             step = Step.Welcome;
             ApplyStep();
-            MessageBox.Show(this, "L'installation a échoué :\n" + ex.Message, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            string conseil = "";
+            Exception cause = ex;
+            while (cause != null)
+            {
+                if (cause is UnauthorizedAccessException)
+                {
+                    conseil = "\n\nCe dossier n'est pas modifiable sans droits administrateur. Choisis un dossier dans ta zone personnelle (Documents, ou le dossier par défaut).";
+                    break;
+                }
+                cause = cause.InnerException;
+            }
+            MessageBox.Show(this, "L'installation a échoué :\n" + ex.Message + conseil, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void Finish()
