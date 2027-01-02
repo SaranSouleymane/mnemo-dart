@@ -307,13 +307,16 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
     final choice = await ouvrirFeuille<StudySet>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             children: [
               Text(
                 'Choisir un support',
@@ -321,44 +324,47 @@ class _ReviewScreenState extends State<ReviewScreen> {
               ),
               const SizedBox(height: 12),
               for (final set in dueSets)
-                AppCard(
-                  padding: const EdgeInsets.all(14),
-                  onTap: () => Navigator.pop(context, set),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.style_outlined,
-                        size: 20,
-                        color: MnemoColors.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              set.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              set.subject,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppCard(
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => Navigator.pop(context, set),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.style_outlined,
+                          size: 20,
+                          color: MnemoColors.primary,
                         ),
-                      ),
-                      Pill(
-                        label: '${set.dueCardsAtNow} dues',
-                        background: MnemoColors.primarySoft,
-                        foreground: MnemoColors.primary,
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                set.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                set.subject,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Pill(
+                          label: '${set.dueCardsAtNow} dues',
+                          background: MnemoColors.primarySoft,
+                          foreground: MnemoColors.primary,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
