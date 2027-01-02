@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import 'create_screen.dart';
 import 'sessions/exercise_session.dart';
 import 'sessions/session_launcher.dart';
+import 'widgets/common.dart';
 
 bool _dialogueOuvert = false;
 
@@ -36,17 +37,21 @@ Future<void> proposerSuiteApresLecture(
     final fraction = app.readingFor(sourceId)?.fraction ?? 0;
     final termine = fraction >= ReadingProgress.seuil;
     final pourcent = (fraction * 100).round().clamp(80, 100);
-    final choix = await showDialog<String>(
+    final choix = await ouvrirFeuille<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          termine ? 'Cours lu à $pourcent %' : 'Cours marqué comme lu',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
+      builder: (dialogContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                termine ? 'Cours lu à $pourcent %' : 'Cours marqué comme lu',
+                style: Theme.of(dialogContext).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
               termine
                   ? 'Tu as bien avancé sur « ${source.title} ». Comment veux-tu '
                       'vérifier que c\'est acquis ?'
@@ -96,6 +101,7 @@ Future<void> proposerSuiteApresLecture(
               child: const Text('Plus tard'),
             ),
           ],
+          ),
         ),
       ),
     );

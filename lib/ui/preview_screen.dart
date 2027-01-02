@@ -155,8 +155,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
           : SafeArea(
               child: Container(
                 decoration: BoxDecoration(
-                  color: MnemoColors.surface,
-                  border: Border(top: BorderSide(color: MnemoColors.border)),
+                  color: MnemoColors.surfaceContainer,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -172,7 +171,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
                       OutlinedButton(
                         onPressed: () => _shareJson(context),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(52, 54),
+                          minimumSize: const Size(48, 48),
                         ),
                         child: const Icon(Icons.ios_share_rounded, size: 19),
                       ),

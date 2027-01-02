@@ -69,20 +69,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }).toList();
 
     final freeSets = app.sets.where((set) {
-      if (set.sourceId != null && app.sourceById(set.sourceId) != null)
+      if (set.sourceId != null && app.sourceById(set.sourceId) != null) {
         return false;
+      }
       if (_subject != null && set.subject != _subject) return false;
       if (query.isEmpty) return true;
       return set.title.toLowerCase().contains(query) ||
           set.subject.toLowerCase().contains(query);
     }).toList();
 
-    return SafeArea(
+    final liste = SafeArea(
       bottom: false,
       child: Stack(
         children: [
           ListView(
-            padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 16 : 12, bureau ? 24 : 20, 32),
+            padding: EdgeInsets.fromLTRB(
+              bureau ? 24 : 20,
+              bureau ? 16 : 12,
+              bureau ? 24 : 20,
+              bureau ? 32 : 104,
+            ),
             children: [
               Row(
                 children: [
@@ -92,8 +98,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       children: [
                         Text(
                           'Cours',
-                          style: Theme.of(context).textTheme.displaySmall
-                              ?.copyWith(fontSize: bureau ? 28 : 32),
+                          style: bureau
+                              ? Theme.of(context).textTheme.displaySmall
+                                  ?.copyWith(fontSize: 28)
+                              : Theme.of(context).textTheme.headlineMedium,
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -104,15 +112,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ],
                     ),
                   ),
-                  FilledButton.icon(
-                    onPressed: _openAddSheet,
-                    style: FilledButton.styleFrom(
-                      minimumSize: Size(0, bureau ? 32 : 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                  if (bureau)
+                    FilledButton.icon(
+                      onPressed: _openAddSheet,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Ajouter'),
                     ),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Ajouter'),
-                  ),
                 ],
               ),
               SizedBox(height: bureau ? 12 : 20),
@@ -130,6 +139,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             onPressed: () => setState(_search.clear),
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      borderSide: BorderSide(color: MnemoColors.border, width: 0),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      borderSide: BorderSide(color: MnemoColors.border, width: 0),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      borderSide: BorderSide(color: MnemoColors.primary, width: 2),
+                    ),
                   ),
                 ),
               if (subjects.isNotEmpty) ...[
@@ -230,26 +251,88 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
     );
+    if (bureau) return liste;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: liste,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openAddSheet,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Ajouter'),
+      ),
+    );
   }
 
-  /// Menu contextuel (clic droit) sur un cours de la liste.
+  /// Menu d'actions mobile en feuille basse (le clic droit n'existe pas au doigt).
+  Future<String?> _ouvrirActions(
+    BuildContext context, {
+    required String titre,
+    required List<(String, IconData, String)> actions,
+  }) {
+    return ouvrirFeuille<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+                child: Text(
+                  titre,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              for (final action in actions)
+                ListTile(
+                  leading: Icon(
+                    action.$2,
+                    color: action.$1 == 'delete' ? MnemoColors.danger : null,
+                  ),
+                  title: Text(
+                    action.$3,
+                    style: action.$1 == 'delete'
+                        ? TextStyle(color: MnemoColors.danger)
+                        : null,
+                  ),
+                  onTap: () => Navigator.pop(ctx, action.$1),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Menu contextuel (clic droit) sur un cours de la liste ; sur mobile,
+  /// appui long qui ouvre la feuille d'actions.
   Future<void> _menuCours(
     BuildContext context,
     AppState app,
     SourceDoc source,
     Offset position,
   ) async {
-    final choix = await _ouvrirMenu(context, position, [
-      _entreeMenu('open', Icons.open_in_new_rounded, 'Ouvrir'),
-      _entreeMenu(
-        'edit',
-        Icons.drive_file_rename_outline_rounded,
-        'Modifier le titre',
-      ),
-      _entreeMenu('delete', Icons.delete_outline_rounded, 'Supprimer'),
-    ]);
-    if (choix == null || !context.mounted) return;
-    switch (choix) {
+    final actions = <(String, IconData, String)>[
+      ('open', Icons.open_in_new_rounded, 'Ouvrir'),
+      ('edit', Icons.drive_file_rename_outline_rounded, 'Modifier le titre'),
+      ('delete', Icons.delete_outline_rounded, 'Supprimer'),
+    ];
+    final Future<String?> choix;
+    if (estBureau(context)) {
+      choix = _ouvrirMenu(context, position, [
+        for (final action in actions)
+          _entreeMenu(action.$1, action.$2, action.$3),
+      ]);
+    } else {
+      choix = _ouvrirActions(context, titre: source.title, actions: actions);
+    }
+    final resultat = await choix;
+    if (resultat == null || !context.mounted) return;
+    switch (resultat) {
       case 'open':
         await Navigator.of(context).push(
           MaterialPageRoute(
@@ -273,20 +356,31 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  /// Menu contextuel (clic droit) sur un support libre de la liste.
+  /// Menu contextuel (clic droit) sur un support libre ; sur mobile, appui
+  /// long qui ouvre la feuille d'actions.
   Future<void> _menuSupport(
     BuildContext context,
     AppState app,
     StudySet set,
     Offset position,
   ) async {
-    final choix = await _ouvrirMenu(context, position, [
-      _entreeMenu('open', Icons.open_in_new_rounded, 'Ouvrir'),
-      _entreeMenu('rename', Icons.drive_file_rename_outline_rounded, 'Renommer'),
-      _entreeMenu('delete', Icons.delete_outline_rounded, 'Supprimer'),
-    ]);
-    if (choix == null || !context.mounted) return;
-    switch (choix) {
+    final actions = <(String, IconData, String)>[
+      ('open', Icons.open_in_new_rounded, 'Ouvrir'),
+      ('rename', Icons.drive_file_rename_outline_rounded, 'Renommer'),
+      ('delete', Icons.delete_outline_rounded, 'Supprimer'),
+    ];
+    final Future<String?> choix;
+    if (estBureau(context)) {
+      choix = _ouvrirMenu(context, position, [
+        for (final action in actions)
+          _entreeMenu(action.$1, action.$2, action.$3),
+      ]);
+    } else {
+      choix = _ouvrirActions(context, titre: set.title, actions: actions);
+    }
+    final resultat = await choix;
+    if (resultat == null || !context.mounted) return;
+    switch (resultat) {
       case 'open':
         await Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => SetScreen(setId: set.id)),
@@ -1028,10 +1122,18 @@ class _SourceCard extends StatelessWidget {
             width: bureau ? 36 : 44,
             height: bureau ? 36 : 44,
             decoration: BoxDecoration(
-              color: MnemoColors.primarySoft,
-              borderRadius: BorderRadius.circular(bureau ? 6 : 13),
+              color: bureau
+                  ? MnemoColors.primarySoft
+                  : MnemoColors.secondaryContainer,
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
-            child: Icon(_icon, color: MnemoColors.primary, size: bureau ? 18 : 21),
+            child: Icon(
+              _icon,
+              color: bureau
+                  ? MnemoColors.primary
+                  : MnemoColors.onSecondaryContainer,
+              size: bureau ? 18 : 22,
+            ),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -1090,6 +1192,7 @@ class _SourceCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onSecondaryTapDown: (details) => onContextMenu!(details.globalPosition),
+      onLongPress: bureau ? null : () => onContextMenu!(Offset.zero),
       child: carte,
     );
   }
@@ -1133,7 +1236,7 @@ class _FreeSetCard extends StatelessWidget {
             height: bureau ? 36 : 44,
             decoration: BoxDecoration(
               color: MnemoColors.sandSoft,
-              borderRadius: BorderRadius.circular(bureau ? 6 : 13),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(
               kindIcon(set.kind),
@@ -1183,6 +1286,7 @@ class _FreeSetCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onSecondaryTapDown: (details) => onContextMenu!(details.globalPosition),
+      onLongPress: bureau ? null : () => onContextMenu!(Offset.zero),
       child: carte,
     );
   }
@@ -1212,10 +1316,18 @@ class _AddOption extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: MnemoColors.primarySoft,
+              color: estBureau(context)
+                  ? MnemoColors.primarySoft
+                  : MnemoColors.secondaryContainer,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 20, color: MnemoColors.primary),
+            child: Icon(
+              icon,
+              size: 20,
+              color: estBureau(context)
+                  ? MnemoColors.primary
+                  : MnemoColors.onSecondaryContainer,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(

@@ -148,7 +148,9 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                     const SizedBox(height: 20),
                     AppCard(
                       color: MnemoColors.primarySoft,
-                      borderColor: MnemoColors.primary.withValues(alpha: 0.25),
+                      borderColor: bureau
+                          ? MnemoColors.primary.withValues(alpha: 0.25)
+                          : null,
                       padding: EdgeInsets.all(bureau ? 14 : 18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,11 +208,11 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                           ),
                         ] else ...[
                           Expanded(
-                            child: OutlinedButton(
+                            child: FilledButton.tonal(
                               onPressed: () => _grade(false),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: MnemoColors.sandIcon,
-                                side: BorderSide(color: MnemoColors.sand),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: MnemoColors.sandSoft,
+                                foregroundColor: MnemoColors.sandInk,
                               ),
                               child: const Text('À revoir'),
                             ),

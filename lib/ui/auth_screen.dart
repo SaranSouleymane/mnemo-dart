@@ -83,24 +83,26 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned(
-            top: -90,
-            right: -70,
-            child: Container(
-              width: width < 600 ? 230 : 340,
-              height: width < 600 ? 230 : 340,
-              decoration: BoxDecoration(color: MnemoColors.sandSoft, shape: BoxShape.circle),
+          if (bureau) ...[
+            Positioned(
+              top: -90,
+              right: -70,
+              child: Container(
+                width: width < 600 ? 230 : 340,
+                height: width < 600 ? 230 : 340,
+                decoration: BoxDecoration(color: MnemoColors.sandSoft, shape: BoxShape.circle),
+              ),
             ),
-          ),
-          Positioned(
-            bottom: -120,
-            left: -100,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(color: MnemoColors.primarySoft, shape: BoxShape.circle),
+            Positioned(
+              bottom: -120,
+              left: -100,
+              child: Container(
+                width: 280,
+                height: 280,
+                decoration: BoxDecoration(color: MnemoColors.primarySoft, shape: BoxShape.circle),
+              ),
             ),
-          ),
+          ],
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -126,10 +128,16 @@ class _AuthScreenState extends State<AuthScreen> {
                       SizedBox(height: bureau ? 26 : 44),
                       Text(
                         'Ton espace\nde révision.',
-                        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                              fontSize: bureau ? 28 : (width < 380 ? 34 : 40),
-                              height: 1.08,
-                            ),
+                        style: bureau
+                            ? Theme.of(context).textTheme.displaySmall?.copyWith(
+                                  fontSize: 28,
+                                  height: 1.08,
+                                )
+                            : Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                  fontSize: width < 380 ? 28 : 32,
+                                  height: 1.12,
+                                  letterSpacing: -0.4,
+                                ),
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -142,11 +150,11 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 28),
                       Container(
-                        padding: EdgeInsets.all(bureau ? 18 : 22),
+                        padding: EdgeInsets.all(bureau ? 18 : 20),
                         decoration: BoxDecoration(
-                          color: MnemoColors.surface,
-                          borderRadius: BorderRadius.circular(bureau ? 14 : 24),
-                          border: Border.all(color: MnemoColors.border),
+                          color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(bureau ? 14 : 16),
+                          border: bureau ? Border.all(color: MnemoColors.border) : null,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,11 +239,14 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _serverSection() {
+    final bureau = estBureau(context);
     return Container(
       decoration: BoxDecoration(
-        color: MnemoColors.surface.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: MnemoColors.border),
+        color: bureau
+            ? MnemoColors.surface.withValues(alpha: 0.75)
+            : MnemoColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(bureau ? 18 : 16),
+        border: bureau ? Border.all(color: MnemoColors.border) : null,
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

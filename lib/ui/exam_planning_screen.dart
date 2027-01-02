@@ -308,18 +308,13 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
         ? 'Examen le ${shortDate(fin)}'
         : 'Du ${shortDate(debut)} au ${shortDate(fin)} · examen le ${shortDate(fin)}';
     final bureau = estBureau(context);
+    // Mobile Material 3 : carte tonale sans dégradé ; bureau : bandeau de marque.
+    final encre = bureau ? Colors.white : MnemoColors.onPrimaryContainer;
     return Container(
       padding: EdgeInsets.all(bureau ? 14 : 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(bureau ? 8 : 22),
-        color: bureau ? MnemoColors.brandStart : null,
-        gradient: bureau
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
-              ),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 16),
+        color: bureau ? MnemoColors.brandStart : MnemoColors.primaryContainer,
       ),
       child: Row(
         children: [
@@ -327,12 +322,12 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
             width: bureau ? 36 : 46,
             height: bureau ? 36 : 46,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.20),
-              borderRadius: BorderRadius.circular(bureau ? 6 : 14),
+              color: encre.withValues(alpha: bureau ? 0.20 : 0.12),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(
               apercu ? Icons.preview_rounded : Icons.event_note_rounded,
-              color: Colors.white,
+              color: encre,
               size: bureau ? 18 : 22,
             ),
           ),
@@ -345,10 +340,10 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
                   exam.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: encre,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -358,7 +353,7 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.88),
+                    color: encre.withValues(alpha: 0.88),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -366,7 +361,7 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
                   periode,
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.78),
+                    color: encre.withValues(alpha: 0.78),
                   ),
                 ),
               ],
@@ -507,7 +502,6 @@ class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: MnemoColors.surface,
       builder: (sheetContext) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import 'common.dart';
 import 'figure_image.dart';
 
 /// Vignette d'un schéma du cours, agrandissable d'un geste.
@@ -23,7 +24,9 @@ class FigureView extends StatelessWidget {
             child: Container(
               height: height,
               width: double.infinity,
-              color: MnemoColors.background,
+              color: estBureau(context)
+                  ? MnemoColors.background
+                  : MnemoColors.surfaceLow,
               child: Stack(
                 fit: StackFit.expand,
                 children: [

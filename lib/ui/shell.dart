@@ -90,18 +90,15 @@ class _AppShellState extends State<AppShell> {
         ),
       );
     }
+    // Material 3 : NavigationBar tonale de 80 dp (hauteur et couleurs du thème),
+    // pilule d'indicateur 64x32 autour de l'icône active, libellé court dessous.
     return Scaffold(
       body: _pages(),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: MnemoColors.border)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _go,
-          height: 68,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: const [
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: _go,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: const [
             NavigationDestination(
               icon: Icon(Icons.today_outlined),
               selectedIcon: Icon(Icons.today_rounded),
@@ -129,7 +126,6 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
-      ),
     );
   }
 }

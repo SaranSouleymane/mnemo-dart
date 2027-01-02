@@ -202,7 +202,9 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                       const SizedBox(height: 12),
                       AppCard(
                         color: MnemoColors.sandSoft,
-                        borderColor: MnemoColors.sand.withValues(alpha: 0.45),
+                        borderColor: bureau
+                            ? MnemoColors.sand.withValues(alpha: 0.45)
+                            : null,
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,6 +421,8 @@ class _OptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
+    final rayon = BorderRadius.circular(bureau ? 14 : 12);
     final (background, border, foreground) = switch (state) {
       _OptionState.selected => (
         MnemoColors.primarySoft,
@@ -436,7 +440,7 @@ class _OptionTile extends StatelessWidget {
         MnemoColors.danger,
       ),
       _OptionState.idle => (
-        MnemoColors.surface,
+        bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
         MnemoColors.border,
         MnemoColors.text,
       ),
@@ -451,15 +455,15 @@ class _OptionTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 9),
       child: Material(
         color: background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: rayon,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: rayon,
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: bureau ? 13 : 14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
+              borderRadius: rayon,
+              border: bureau ? Border.all(color: border) : null,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,7 +474,9 @@ class _OptionTile extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: state == _OptionState.idle
-                        ? MnemoColors.background
+                        ? (bureau
+                            ? MnemoColors.background
+                            : MnemoColors.surface)
                         : Colors.white,
                     borderRadius: BorderRadius.circular(8),
                   ),

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/theme.dart';
+import '../widgets/common.dart';
 
 /// webview_flutter n'a pas d'implémentation bureau : sur PC, les documents
 /// Office s'affichent via le texte extrait (repli de source_reader_screen).
@@ -311,7 +312,9 @@ class _OfficeReaderState extends State<OfficeReader> {
         if (!_sent)
           Positioned.fill(
             child: ColoredBox(
-              color: MnemoColors.background,
+              color: estBureau(context)
+                  ? MnemoColors.background
+                  : MnemoColors.surface,
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

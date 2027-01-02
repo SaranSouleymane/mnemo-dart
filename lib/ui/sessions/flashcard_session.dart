@@ -187,15 +187,19 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                     child: Container(
                       key: ValueKey('${card.id}-$_flipped'),
                       width: double.infinity,
-                      padding: EdgeInsets.all(bureau ? 20 : 26),
+                      padding: EdgeInsets.all(bureau ? 20 : 24),
                       decoration: BoxDecoration(
-                        color: MnemoColors.surface,
-                        borderRadius: BorderRadius.circular(bureau ? 8 : 26),
-                        border: Border.all(
-                          color: _flipped
-                              ? MnemoColors.primary.withValues(alpha: 0.35)
-                              : MnemoColors.border,
-                        ),
+                        color: bureau
+                            ? MnemoColors.surface
+                            : MnemoColors.surfaceLow,
+                        borderRadius: BorderRadius.circular(bureau ? 8 : 16),
+                        border: bureau
+                            ? Border.all(
+                                color: _flipped
+                                    ? MnemoColors.primary.withValues(alpha: 0.35)
+                                    : MnemoColors.border,
+                              )
+                            : null,
                       ),
                       child: SingleChildScrollView(
                         child: Column(

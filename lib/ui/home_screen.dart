@@ -196,9 +196,7 @@ class HomeScreen extends StatelessWidget {
           '${greeting(now)},',
           style: bureau
               ? Theme.of(context).textTheme.headlineSmall
-              : Theme.of(
-                  context,
-                ).textTheme.displaySmall?.copyWith(fontSize: 32),
+              : Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 2),
         Text(
@@ -230,7 +228,7 @@ class HomeScreen extends StatelessWidget {
       value: '${app.streak} j',
       label: 'Série en cours',
       icon: Icons.local_fire_department_outlined,
-      accent: MnemoColors.sand,
+      accent: MnemoColors.sandIcon,
     );
     final reussite = StatTile(
       value: app.retention7Days == 0
@@ -347,6 +345,24 @@ class HomeScreen extends StatelessWidget {
   }
 
   List<Widget> _reprendre(BuildContext context, AppState app) {
+    final bureau = estBureau(context);
+    if (!bureau) {
+      final items = app.recentSets.take(3).toList();
+      return [
+        SectionHeader(
+          title: 'Reprendre',
+          action: 'Tout voir',
+          onAction: onOpenReview,
+        ),
+        for (var i = 0; i < items.length; i++) ...[
+          _RecentTile(
+            set: items[i],
+            onTap: () => _openSet(context, app, items[i].id),
+          ),
+          if (i != items.length - 1) const SizedBox(height: 10),
+        ],
+      ];
+    }
     return [
       SectionHeader(
         title: 'Reprendre',
@@ -376,20 +392,22 @@ class HomeScreen extends StatelessWidget {
     final bureau = estBureau(context);
     return AppCard(
       color: MnemoColors.primarySoft,
-      borderColor: MnemoColors.primarySoft,
+      borderColor: bureau ? MnemoColors.primarySoft : null,
       padding: EdgeInsets.all(bureau ? 14 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.auto_awesome_outlined,
-            color: MnemoColors.primary,
+            color: bureau ? MnemoColors.primary : MnemoColors.onSecondaryContainer,
             size: bureau ? 20 : 24,
           ),
           SizedBox(height: bureau ? 8 : 12),
           Text(
             'Commence par un cours',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -398,10 +416,15 @@ class HomeScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
           ),
           SizedBox(height: bureau ? 10 : 14),
-          OutlinedButton(
-            onPressed: onOpenLibrary,
-            child: const Text('Ajouter un cours'),
-          ),
+          bureau
+              ? OutlinedButton(
+                  onPressed: onOpenLibrary,
+                  child: const Text('Ajouter un cours'),
+                )
+              : FilledButton(
+                  onPressed: onOpenLibrary,
+                  child: const Text('Ajouter un cours'),
+                ),
         ],
       ),
     );
@@ -435,13 +458,16 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     return Material(
-      color: MnemoColors.surface,
-      shape: CircleBorder(side: BorderSide(color: MnemoColors.border)),
+      color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
+      shape: bureau
+          ? CircleBorder(side: BorderSide(color: MnemoColors.border))
+          : const CircleBorder(),
       child: IconButton(
         onPressed: onTap,
         tooltip: tooltip,
-        icon: Icon(icon, size: 20, color: MnemoColors.textMuted),
+        icon: Icon(icon, size: 22, color: MnemoColors.textMuted),
       ),
     );
   }
@@ -467,13 +493,17 @@ class _QuotaChip extends StatelessWidget {
           vertical: bureau ? 4 : 7,
         ),
         decoration: BoxDecoration(
-          color: low ? MnemoColors.dangerSoft : MnemoColors.background,
+          color: low
+              ? MnemoColors.dangerSoft
+              : (bureau ? MnemoColors.background : MnemoColors.surfaceContainer),
           borderRadius: BorderRadius.circular(bureau ? 4 : 999),
-          border: Border.all(
-            color: low
-                ? MnemoColors.danger.withValues(alpha: 0.3)
-                : MnemoColors.border,
-          ),
+          border: bureau
+              ? Border.all(
+                  color: low
+                      ? MnemoColors.danger.withValues(alpha: 0.3)
+                      : MnemoColors.border,
+                )
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -518,144 +548,127 @@ class _DueHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = goal == 0 ? 0.0 : reviewedToday / goal;
     final bureau = estBureau(context);
+    // Bureau : aplat sarcelle sobre, coins 8 px. Mobile : carte tonale
+    // primaryContainer (Material You), sans dégradé ni ornement.
+    final fond = bureau ? MnemoColors.brandStart : MnemoColors.primaryContainer;
+    final encre = bureau ? Colors.white : MnemoColors.onPrimaryContainer;
     return Container(
       padding: bureau
           ? const EdgeInsets.fromLTRB(18, 16, 16, 16)
-          : const EdgeInsets.fromLTRB(22, 22, 18, 22),
+          : const EdgeInsets.fromLTRB(20, 20, 16, 20),
       decoration: BoxDecoration(
-        // Bureau : aplat sarcelle sobre, coins 8 px (pas de dégradé ni d'ornement).
-        color: bureau ? MnemoColors.brandStart : null,
-        gradient: bureau
-            ? null
-            : LinearGradient(
-                colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-        borderRadius: BorderRadius.circular(bureau ? 8 : 26),
+        color: fond,
+        borderRadius: BorderRadius.circular(bureau ? 8 : 16),
       ),
-      child: Stack(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (!bureau)
-            Positioned(
-              right: -34,
-              top: -46,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.06),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  due > 0 ? 'À REVOIR' : 'PROGRAMME',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 1.6,
+                    fontWeight: FontWeight.w700,
+                    color: encre.withValues(alpha: 0.7),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Text(
+                  due > 0 ? '$due' : 'À jour',
+                  style: TextStyle(
+                    fontSize: due > 0
+                        ? (bureau ? 36 : 44)
+                        : (bureau ? 28 : 34),
+                    height: 1.05,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: bureau ? -0.6 : -1.4,
+                    color: encre,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  due > 0
+                      ? 'carte${due > 1 ? 's' : ''} prête${due > 1 ? 's' : ''} à réviser'
+                      : hasContent
+                      ? 'Rien n\'est dû pour le moment'
+                      : 'Crée ton premier support',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: encre.withValues(alpha: 0.82),
+                  ),
+                ),
+                if (minutes > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '≈ $minutes min prévues',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: encre.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: due > 0
+                      ? onReview
+                      : (hasContent ? onReview : onLibrary),
+                  style: bureau
+                      ? FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: MnemoColors.brandStart,
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        )
+                      : null,
+                  child: Text(
+                    due > 0
+                        ? 'Réviser maintenant'
+                        : (hasContent
+                              ? 'Voir mes supports'
+                              : 'Ajouter un cours'),
+                  ),
+                ),
+              ],
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      due > 0 ? 'À REVOIR' : 'PROGRAMME',
-                      style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 1.6,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white.withValues(alpha: 0.68),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      due > 0 ? '$due' : 'À jour',
-                      style: TextStyle(
-                        fontSize: due > 0 ? (bureau ? 36 : 44) : (bureau ? 28 : 34),
-                        height: 1.05,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: bureau ? -0.6 : -1.4,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      due > 0
-                          ? 'carte${due > 1 ? 's' : ''} prête${due > 1 ? 's' : ''} à réviser'
-                          : hasContent
-                          ? 'Rien n\'est dû pour le moment'
-                          : 'Crée ton premier support',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    if (minutes > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '≈ $minutes min prévues',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: due > 0
-                          ? onReview
-                          : (hasContent ? onReview : onLibrary),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: MnemoColors.brandStart,
-                        minimumSize: Size(0, bureau ? 32 : 44),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: bureau ? 14 : 20,
-                        ),
-                        shape: bureau
-                            ? RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
-                              )
-                            : null,
-                      ),
-                      child: Text(
-                        due > 0
-                            ? 'Réviser maintenant'
-                            : (hasContent
-                                  ? 'Voir mes supports'
-                                  : 'Ajouter un cours'),
-                      ),
-                    ),
-                  ],
+          ),
+          const SizedBox(width: 12),
+          ProgressRing(
+            value: progress,
+            size: bureau ? 64 : 84,
+            stroke: bureau ? 6 : 7,
+            trackColor: bureau
+                ? Colors.white24
+                : MnemoColors.onPrimaryContainer.withValues(alpha: 0.18),
+            color: bureau ? MnemoColors.sand : MnemoColors.primary,
+            center: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$reviewedToday',
+                  style: TextStyle(
+                    color: encre,
+                    fontSize: bureau ? 17 : 21,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              ProgressRing(
-                value: progress,
-                size: bureau ? 64 : 84,
-                stroke: bureau ? 6 : 7,
-                center: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$reviewedToday',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: bureau ? 17 : 21,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                      ),
-                    ),
-                    Text(
-                      '/ $goal',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.65),
-                        fontSize: bureau ? 10 : 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                Text(
+                  '/ $goal',
+                  style: TextStyle(
+                    color: encre.withValues(alpha: 0.65),
+                    fontSize: bureau ? 10 : 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -680,7 +693,9 @@ class _ExamBanner extends StatelessWidget {
     };
     return AppCard(
       color: MnemoColors.sandSoft,
-      borderColor: MnemoColors.sand.withValues(alpha: 0.55),
+      borderColor: bureau
+          ? MnemoColors.sand.withValues(alpha: 0.55)
+          : null,
       padding: EdgeInsets.symmetric(
         horizontal: bureau ? 14 : 18,
         vertical: bureau ? 10 : 14,
@@ -746,22 +761,17 @@ class _TaskRow extends StatelessWidget {
     final done = task.done;
     return InkWell(
       onTap: onOpen,
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+        padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
         child: Row(
           children: [
-            IconButton(
-              onPressed: onToggle,
-              tooltip: done ? 'Marquer à faire' : 'Marquer terminé',
-              icon: Icon(
-                done
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: done ? MnemoColors.success : MnemoColors.textMuted,
-                size: 22,
-              ),
+            Checkbox(
+              value: done,
+              onChanged: (_) => onToggle(),
+              shape: const CircleBorder(),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: 4),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -874,6 +884,71 @@ class _RecentCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Ligne de la liste verticale « Reprendre » (mobile, Material 3).
+class _RecentTile extends StatelessWidget {
+  const _RecentTile({required this.set, required this.onTap});
+
+  final StudySet set;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = switch (set.kind) {
+      StudyKind.flashcards =>
+        '${set.cards.length} cartes · ${set.dueCardsAtNow} à revoir',
+      StudyKind.quiz => '${set.questions.length} questions',
+      StudyKind.exercises => '${set.exercises.length} exercices',
+      _ => 'Support de révision',
+    };
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: MnemoColors.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              kindIcon(set.kind),
+              size: 22,
+              color: MnemoColors.onSecondaryContainer,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  set.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${set.subject} · $meta',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded, color: MnemoColors.textMuted),
+        ],
       ),
     );
   }

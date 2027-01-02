@@ -40,12 +40,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final upcomingTasks = app.tasks.where((task) => !task.done && !task.date.isBefore(dateOnly(DateTime.now()))).length;
 
     final bureau = estBureau(context);
-    return SafeArea(
+    final contenu = SafeArea(
       bottom: false,
       child: ListView(
         padding: bureau
             ? const EdgeInsets.fromLTRB(24, 16, 24, 40)
-            : const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            : const EdgeInsets.fromLTRB(20, 12, 20, 104),
         children: [
           Row(
             children: [
@@ -55,9 +55,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children: [
                     Text(
                       'Calendrier',
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        fontSize: estBureau(context) ? 28 : 32,
-                      ),
+                      style: bureau
+                          ? Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 28)
+                          : Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -67,15 +67,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ],
                 ),
               ),
-              FilledButton.icon(
-                onPressed: () => _addExam(app),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(0, bureau ? 32 : 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+              if (bureau)
+                FilledButton.icon(
+                  onPressed: () => _addExam(app),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Examen'),
                 ),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Examen'),
-              ),
             ],
           ),
           SizedBox(height: bureau ? 12 : 20),
@@ -246,7 +247,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const SettingsScreen()),
                       ),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+                      style: bureau
+                          ? OutlinedButton.styleFrom(minimumSize: const Size(0, 42))
+                          : null,
                       child: const Text('Ajuster'),
                     ),
                     const SizedBox(width: 10),
@@ -263,6 +266,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           ),
         ],
+      ),
+    );
+    if (bureau) return contenu;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: contenu,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _addExam(app),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Examen'),
       ),
     );
   }
@@ -473,21 +486,30 @@ class _TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = task.done;
+    final bureau = estBureau(context);
     return AppCard(
       onTap: onOpen,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: EdgeInsets.fromLTRB(bureau ? 12 : 4, bureau ? 8 : 4, bureau ? 12 : 10, bureau ? 8 : 4),
       child: Row(
         children: [
-          IconButton(
-            onPressed: onToggle,
-            icon: Icon(
-              done
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              size: 22,
-              color: done ? MnemoColors.success : MnemoColors.textMuted,
+          if (bureau)
+            IconButton(
+              onPressed: onToggle,
+              icon: Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: done ? MnemoColors.success : MnemoColors.textMuted,
+              ),
+            )
+          else
+            Checkbox(
+              value: done,
+              onChanged: (_) => onToggle(),
+              shape: const CircleBorder(),
+              semanticLabel: task.title,
             ),
-          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,7 +550,9 @@ class _ExamDayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       color: MnemoColors.sandSoft,
-      borderColor: MnemoColors.sand.withValues(alpha: 0.5),
+      borderColor: estBureau(context)
+          ? MnemoColors.sand.withValues(alpha: 0.5)
+          : null,
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
@@ -641,20 +665,85 @@ class _ExamCard extends StatelessWidget {
             background: MnemoColors.sandSoft,
             foreground: MnemoColors.sandIcon,
           ),
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert_rounded, size: 20, color: MnemoColors.textMuted),
-            onSelected: (value) {
-              if (value == 'details') onDetails();
-              if (value == 'edit') onEdit();
-              if (value == 'delete') onDelete();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'details', child: Text('Voir les détails')),
-              PopupMenuItem(value: 'edit', child: Text('Modifier')),
-              PopupMenuItem(value: 'delete', child: Text('Supprimer')),
-            ],
-          ),
+          if (estBureau(context))
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_vert_rounded, size: 20, color: MnemoColors.textMuted),
+              onSelected: (value) {
+                if (value == 'details') onDetails();
+                if (value == 'edit') onEdit();
+                if (value == 'delete') onDelete();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'details', child: Text('Voir les détails')),
+                PopupMenuItem(value: 'edit', child: Text('Modifier')),
+                PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+              ],
+            )
+          else
+            IconButton(
+              onPressed: () => ouvrirFeuille(
+                context: context,
+                builder: (_) => _FeuilleActionsExamen(
+                  onDetails: onDetails,
+                  onEdit: onEdit,
+                  onDelete: onDelete,
+                ),
+              ),
+              icon: Icon(Icons.more_vert_rounded, size: 20, color: MnemoColors.textMuted),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// Menu d'actions d'un examen en feuille basse (mobile) : mêmes actions que
+/// le menu contextuel du bureau.
+class _FeuilleActionsExamen extends StatelessWidget {
+  const _FeuilleActionsExamen({
+    required this.onDetails,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final VoidCallback onDetails;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.visibility_outlined),
+              title: const Text('Voir les détails'),
+              onTap: () {
+                Navigator.pop(context);
+                onDetails();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Modifier'),
+              onTap: () {
+                Navigator.pop(context);
+                onEdit();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.delete_outline_rounded, color: MnemoColors.danger),
+              title: Text('Supprimer', style: TextStyle(color: MnemoColors.danger)),
+              onTap: () {
+                Navigator.pop(context);
+                onDelete();
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

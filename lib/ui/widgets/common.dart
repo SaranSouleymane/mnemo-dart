@@ -104,12 +104,15 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
     final bureau = estBureau(context);
-    final rayon = radius ?? (bureau ? 8 : 22);
-    final marge = padding ?? EdgeInsets.all(bureau ? 12 : 18);
+    final rayon = radius ?? (bureau ? 8 : 16);
+    final marge = padding ?? EdgeInsets.all(bureau ? 12 : 16);
     final decoration = BoxDecoration(
       color: color ?? palette.surface,
       borderRadius: BorderRadius.circular(rayon),
-      border: Border.all(color: borderColor ?? palette.border),
+      // Mobile Material You : cartes tonales sans bordure (sauf bordure demandée).
+      border: borderColor != null
+          ? Border.all(color: borderColor!)
+          : (bureau ? Border.all(color: palette.border) : null),
     );
     if (onTap == null) {
       return Container(padding: marge, decoration: decoration, child: child);
@@ -200,16 +203,18 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
-    final color = foreground ?? palette.textMuted;
     final bureau = estBureau(context);
+    final color = foreground ??
+        (bureau ? palette.textMuted : palette.onSecondaryContainer);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: bureau ? 8 : 10,
-        vertical: bureau ? 3 : 5,
+        vertical: bureau ? 3 : 4,
       ),
       decoration: BoxDecoration(
-        color: background ?? palette.background,
-        borderRadius: BorderRadius.circular(bureau ? 4 : 9),
+        color: background ??
+            (bureau ? palette.background : palette.secondaryContainer),
+        borderRadius: BorderRadius.circular(bureau ? 4 : 999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -222,7 +227,7 @@ class Pill extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontWeight: bureau ? FontWeight.w600 : FontWeight.w500,
               color: color,
             ),
           ),
@@ -256,9 +261,9 @@ class StatTile extends StatelessWidget {
         vertical: bureau ? 10 : 14,
       ),
       decoration: BoxDecoration(
-        color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(bureau ? 8 : 18),
-        border: Border.all(color: MnemoColors.border),
+        color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(bureau ? 8 : 16),
+        border: bureau ? Border.all(color: MnemoColors.border) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,7 +276,7 @@ class StatTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
-            ).textTheme.titleLarge?.copyWith(fontSize: 20),
+            ).textTheme.titleLarge?.copyWith(fontSize: bureau ? 20 : 22),
           ),
           const SizedBox(height: 2),
           Text(
@@ -313,31 +318,37 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: bureau ? 48 : 56,
-              height: bureau ? 48 : 56,
+              width: bureau ? 48 : 64,
+              height: bureau ? 48 : 64,
               decoration: BoxDecoration(
                 color: MnemoColors.primarySoft,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
-                color: MnemoColors.primary,
-                size: bureau ? 22 : 26,
+                color: bureau
+                    ? MnemoColors.primary
+                    : MnemoColors.onSecondaryContainer,
+                size: bureau ? 22 : 28,
               ),
             ),
             const SizedBox(height: 16),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(height: 1.5),
+              style:
+                  (bureau
+                          ? Theme.of(context).textTheme.bodySmall
+                          : Theme.of(context).textTheme.bodyMedium)
+                      ?.copyWith(height: 1.5, color: MnemoColors.textMuted),
             ),
             if (action != null) ...[const SizedBox(height: 20), action!],
           ],
@@ -355,12 +366,13 @@ class AiDisclaimer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
+    final bureau = estBureau(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: palette.background,
-        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
-        border: Border.all(color: palette.border),
+        color: bureau ? palette.background : palette.surfaceContainer,
+        borderRadius: BorderRadius.circular(bureau ? 8 : 12),
+        border: bureau ? Border.all(color: palette.border) : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,7 +385,7 @@ class AiDisclaimer extends StatelessWidget {
                   ? 'Contenu généré par IA à partir de ton cours. Garde ton cours comme référence et vérifie les points importants.'
                   : '$note Contenu généré par IA : garde ton cours comme référence et vérifie les points importants.',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: bureau ? 11.5 : 12,
                 height: 1.45,
                 color: palette.textMuted,
               ),
@@ -393,6 +405,7 @@ class DemoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
+    final bureau = estBureau(context);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 12 : 16,
@@ -400,8 +413,10 @@ class DemoBanner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: palette.sandSoft,
-        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
-        border: Border.all(color: palette.sand.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 12),
+        border: bureau
+            ? Border.all(color: palette.sand.withValues(alpha: 0.6))
+            : null,
       ),
       child: Row(
         children: [
@@ -517,13 +532,16 @@ class InlineError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
+    final bureau = estBureau(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: palette.dangerSoft,
-        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
-        border: Border.all(color: palette.danger.withValues(alpha: 0.25)),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 12),
+        border: bureau
+            ? Border.all(color: palette.danger.withValues(alpha: 0.25))
+            : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,8 +577,20 @@ class InlineError extends StatelessWidget {
   }
 }
 
-void showToast(BuildContext context, String message) {
+void showToast(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: actionLabel != null && onAction != null
+            ? SnackBarAction(label: actionLabel, onPressed: onAction)
+            : null,
+      ),
+    );
 }

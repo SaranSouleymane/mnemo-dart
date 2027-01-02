@@ -65,7 +65,9 @@ class SetContent extends StatelessWidget {
           const SizedBox(height: 16),
           AppCard(
             color: MnemoColors.sandSoft,
-            borderColor: MnemoColors.sand.withValues(alpha: 0.45),
+            borderColor: estBureau(context)
+                ? MnemoColors.sand.withValues(alpha: 0.45)
+                : null,
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

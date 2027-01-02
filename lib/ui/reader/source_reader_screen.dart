@@ -740,7 +740,7 @@ class _TextDocumentViewState extends State<_TextDocumentView> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: ColoredBox(
-                  color: MnemoColors.surface,
+                  color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
                   child: Image.memory(
                     image,
                     fit: BoxFit.contain,
@@ -886,8 +886,12 @@ class _SlideDeckViewState extends State<_SlideDeckView> {
         Container(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           decoration: BoxDecoration(
-            color: MnemoColors.surface,
-            border: Border(top: BorderSide(color: MnemoColors.border)),
+            color: estBureau(context)
+                ? MnemoColors.surface
+                : MnemoColors.surfaceContainer,
+            border: estBureau(context)
+                ? Border(top: BorderSide(color: MnemoColors.border))
+                : null,
           ),
           child: Row(
             children: [
@@ -935,9 +939,9 @@ class _SlideCard extends StatelessWidget {
         Container(
           padding: EdgeInsets.all(bureau ? 16 : 20),
           decoration: BoxDecoration(
-            color: MnemoColors.surface,
-            borderRadius: BorderRadius.circular(bureau ? 12 : 18),
-            border: Border.all(color: MnemoColors.border),
+            color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
+            borderRadius: BorderRadius.circular(bureau ? 12 : 16),
+            border: bureau ? Border.all(color: MnemoColors.border) : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

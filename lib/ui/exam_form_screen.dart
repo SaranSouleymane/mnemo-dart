@@ -629,6 +629,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final fait = _etape > numero;
     final actif = _etape == numero;
     final allume = actif || fait;
+    final bureau = estBureau(context);
     return InkWell(
       onTap: fait ? () => setState(() => _etape = numero) : null,
       borderRadius: BorderRadius.circular(12),
@@ -648,7 +649,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                         color: MnemoColors.textMuted.withValues(alpha: 0.35),
                         width: 1.5,
                       ),
-                boxShadow: actif
+                boxShadow: actif && bureau
                     ? [
                         BoxShadow(
                           color: MnemoColors.primary.withValues(alpha: 0.30),
@@ -713,6 +714,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     String? sousTitre,
     required List<Widget> children,
   }) {
+    final bureau = estBureau(context);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
@@ -721,13 +723,21 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: bureau ? 32 : 36,
+                height: bureau ? 32 : 36,
                 decoration: BoxDecoration(
-                  color: MnemoColors.primarySoft,
-                  borderRadius: BorderRadius.circular(10),
+                  color: bureau
+                      ? MnemoColors.primarySoft
+                      : MnemoColors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(bureau ? 10 : 12),
                 ),
-                child: Icon(icone, size: 17, color: MnemoColors.primary),
+                child: Icon(
+                  icone,
+                  size: bureau ? 17 : 19,
+                  color: bureau
+                      ? MnemoColors.primary
+                      : MnemoColors.onSecondaryContainer,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -765,17 +775,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     required DateTime date,
     required VoidCallback onTap,
   }) {
+    final bureau = estBureau(context);
+    final rayon = BorderRadius.circular(bureau ? 14 : 12);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: rayon,
         child: Ink(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
-            color: MnemoColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: MnemoColors.border),
+            color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
+            borderRadius: rayon,
+            border: bureau ? Border.all(color: MnemoColors.border) : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -975,6 +987,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       context,
     ).textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.5);
     final enMatiere = _mode == 'matieres';
+    final bureau = estBureau(context);
+    final boite = BoxDecoration(
+      color: bureau ? MnemoColors.background : MnemoColors.surfaceContainer,
+      borderRadius: BorderRadius.circular(bureau ? 14 : 16),
+      border: bureau ? Border.all(color: MnemoColors.border) : null,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1027,12 +1045,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 showSelectedIcon: false,
                 onSelectionChanged: (value) =>
                     setState(() => _mode = value.first),
-                style: SegmentedButton.styleFrom(
-                  backgroundColor: MnemoColors.surface,
-                  selectedBackgroundColor: MnemoColors.primarySoft,
-                  selectedForegroundColor: MnemoColors.primary,
-                  side: BorderSide(color: MnemoColors.border),
-                ),
+                style: bureau
+                    ? SegmentedButton.styleFrom(
+                        backgroundColor: MnemoColors.surface,
+                        selectedBackgroundColor: MnemoColors.primarySoft,
+                        selectedForegroundColor: MnemoColors.primary,
+                        side: BorderSide(color: MnemoColors.border),
+                      )
+                    : null,
               ),
             ),
             const SizedBox(height: 10),
@@ -1050,11 +1070,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               ),
               const SizedBox(height: 10),
               Container(
-                decoration: BoxDecoration(
-                  color: MnemoColors.background,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: MnemoColors.border),
-                ),
+                decoration: boite,
                 child: Column(
                   children: [
                     for (var i = 0; i < sujets.length; i++) ...[
@@ -1086,11 +1102,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                       ),
                     ),
                     Container(
-                      decoration: BoxDecoration(
-                        color: MnemoColors.background,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: MnemoColors.border),
-                      ),
+                      decoration: boite,
                       child: Column(
                         children: [
                           for (var i = 0; i < parMatiere[sujet]!.length; i++) ...[
@@ -1226,19 +1238,24 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   Widget _chipHeure(int index) {
     final texte = _heures[index];
+    final bureau = estBureau(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _choisirHeure(index),
         borderRadius: BorderRadius.circular(999),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: MnemoColors.primary.withValues(alpha: 0.10),
+            color: bureau
+                ? MnemoColors.primary.withValues(alpha: 0.10)
+                : MnemoColors.secondaryContainer,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: MnemoColors.primary.withValues(alpha: 0.22),
-            ),
+            border: bureau
+                ? Border.all(
+                    color: MnemoColors.primary.withValues(alpha: 0.22),
+                  )
+                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1285,29 +1302,34 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   Widget _chipAjouter() {
+    final bureau = estBureau(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: _ajouterHeure,
         borderRadius: BorderRadius.circular(999),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: MnemoColors.surface,
+            color: bureau ? MnemoColors.surface : MnemoColors.secondaryContainer,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: MnemoColors.border),
+            border: bureau ? Border.all(color: MnemoColors.border) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add_rounded, size: 16, color: MnemoColors.primary),
+              Icon(
+                Icons.add_rounded,
+                size: 16,
+                color: bureau ? MnemoColors.primary : MnemoColors.onSecondaryContainer,
+              ),
               const SizedBox(width: 5),
               Text(
                 'Ajouter une session',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: MnemoColors.primary,
+                  color: bureau ? MnemoColors.primary : MnemoColors.onSecondaryContainer,
                 ),
               ),
             ],
@@ -1402,14 +1424,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       maintenant: DateTime.now(),
     );
     final est = prevision.estimation;
+    final bureau = estBureau(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
           decoration: BoxDecoration(
-            color: MnemoColors.primarySoft,
-            borderRadius: BorderRadius.circular(14),
+            color: bureau ? MnemoColors.primarySoft : MnemoColors.secondaryContainer,
+            borderRadius: BorderRadius.circular(bureau ? 14 : 16),
           ),
           child: Row(
             children: [

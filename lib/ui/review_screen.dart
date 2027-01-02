@@ -59,11 +59,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
         children: [
           Text(
             'Réviser',
-            style: Theme.of(
-              context,
-            ).textTheme.displaySmall?.copyWith(
-              fontSize: estBureau(context) ? 28 : 32,
-            ),
+            style: bureau
+                ? Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 28)
+                : Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 3),
           Text(
@@ -391,12 +389,13 @@ class _ReviewHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final bureau = estBureau(context);
     final progress = goal == 0 ? 0.0 : reviewedToday / goal;
+    final encre = bureau ? MnemoColors.text : MnemoColors.onPrimaryContainer;
     return Container(
       padding: EdgeInsets.all(bureau ? 16 : 20),
       decoration: BoxDecoration(
-        color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(bureau ? 8 : 24),
-        border: Border.all(color: MnemoColors.border),
+        color: bureau ? MnemoColors.surface : MnemoColors.primaryContainer,
+        borderRadius: BorderRadius.circular(bureau ? 8 : 16),
+        border: bureau ? Border.all(color: MnemoColors.border) : null,
       ),
       child: Row(
         children: [
@@ -404,7 +403,9 @@ class _ReviewHero extends StatelessWidget {
             value: progress,
             size: bureau ? 64 : 74,
             stroke: bureau ? 6 : 7,
-            trackColor: MnemoColors.primarySoft,
+            trackColor: bureau
+                ? MnemoColors.primarySoft
+                : MnemoColors.onPrimaryContainer.withValues(alpha: 0.18),
             color: MnemoColors.primary,
             center: Column(
               mainAxisSize: MainAxisSize.min,
@@ -415,13 +416,15 @@ class _ReviewHero extends StatelessWidget {
                     fontSize: bureau ? 20 : 23,
                     fontWeight: FontWeight.w700,
                     height: 1.1,
+                    color: encre,
                   ),
                 ),
                 Text(
                   'dues',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontSize: 10.5),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 10.5,
+                    color: encre.withValues(alpha: 0.75),
+                  ),
                 ),
               ],
             ),
@@ -433,24 +436,29 @@ class _ReviewHero extends StatelessWidget {
               children: [
                 Text(
                   due > 0 ? 'Ta session du jour' : 'Tout est à jour',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(color: encre),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   due > 0
                       ? '$reviewedToday / $goal révisions aujourd\'hui'
                       : 'Reviens demain, ou révise par plaisir.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: encre.withValues(alpha: 0.78),
+                  ),
                 ),
-                SizedBox(height: bureau ? 8 : 10),
+                SizedBox(height: bureau ? 8 : 12),
                 FilledButton(
                   onPressed: onStart,
-                  style: FilledButton.styleFrom(
-                    minimumSize: Size(0, bureau ? 32 : 40),
-                    padding: EdgeInsets.symmetric(horizontal: bureau ? 14 : 18),
-                  ),
+                  style: bureau
+                      ? FilledButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        )
+                      : null,
                   child: Text(due > 0 ? 'Commencer' : 'Voir mes cartes'),
                 ),
               ],
@@ -567,13 +575,17 @@ class _SetRow extends StatelessWidget {
             width: bureau ? 36 : 42,
             height: bureau ? 36 : 42,
             decoration: BoxDecoration(
-              color: MnemoColors.primarySoft,
+              color: bureau
+                  ? MnemoColors.primarySoft
+                  : MnemoColors.secondaryContainer,
               borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(
               kindIcon(set.kind),
-              size: bureau ? 18 : 19,
-              color: MnemoColors.primary,
+              size: bureau ? 18 : 20,
+              color: bureau
+                  ? MnemoColors.primary
+                  : MnemoColors.onSecondaryContainer,
             ),
           ),
           const SizedBox(width: 12),
@@ -605,22 +617,21 @@ class _SetRow extends StatelessWidget {
           const SizedBox(width: 8),
           FilledButton.tonal(
             onPressed: onAction,
-            style: FilledButton.styleFrom(
-              minimumSize: Size(0, bureau ? 32 : 34),
-              padding: EdgeInsets.symmetric(horizontal: bureau ? 10 : 12),
-              backgroundColor: MnemoColors.background,
-              foregroundColor: MnemoColors.primary,
-              textStyle: bureau
-                  ? const TextStyle(
+            style: bureau
+                ? FilledButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    backgroundColor: MnemoColors.background,
+                    foregroundColor: MnemoColors.primary,
+                    textStyle: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                    )
-                  : const TextStyle(
-                      fontFamily: 'Manrope',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
                     ),
-            ),
+                  )
+                : FilledButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
             child: Text(actionLabel),
           ),
         ],

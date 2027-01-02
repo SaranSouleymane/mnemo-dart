@@ -251,9 +251,9 @@ class _CreateScreenState extends State<CreateScreen> {
       if (!canPop) ...[
         Text(
           'Créer',
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-            fontSize: bureau ? 28 : 32,
-          ),
+          style: bureau
+              ? Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 28)
+              : Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 3),
         Text(
@@ -922,11 +922,34 @@ class _ModeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bureau = estBureau(context);
+    if (!bureau) {
+      // Mobile Material 3 : bouton segmenté tonal pleine largeur.
+      return SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(
+              value: true,
+              icon: Icon(Icons.menu_book_outlined, size: 18),
+              label: Text('Depuis un cours'),
+            ),
+            ButtonSegment(
+              value: false,
+              icon: Icon(Icons.lightbulb_outline_rounded, size: 18),
+              label: Text('Sujet libre'),
+            ),
+          ],
+          selected: {fromCourse},
+          onSelectionChanged: (value) => onChanged(value.first),
+          showSelectedIcon: false,
+        ),
+      );
+    }
     return Container(
-      padding: EdgeInsets.all(bureau ? 3 : 4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(bureau ? 8 : 15),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: MnemoColors.border),
       ),
       child: Row(
@@ -1018,28 +1041,42 @@ class _KindCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rayon = estBureau(context) ? 8.0 : 18.0;
+    final bureau = estBureau(context);
+    final rayon = bureau ? 8.0 : 16.0;
+    final fond = selected
+        ? (bureau ? MnemoColors.primary : MnemoColors.primaryContainer)
+        : (bureau ? MnemoColors.surface : MnemoColors.surfaceContainer);
+    final encre = selected
+        ? (bureau ? MnemoColors.onPrimary : MnemoColors.onPrimaryContainer)
+        : MnemoColors.text;
+    final encreIcone = selected
+        ? encre
+        : (bureau ? MnemoColors.primary : MnemoColors.onSecondaryContainer);
     return SizedBox(
       width: width,
       child: Material(
-        color: selected ? MnemoColors.primary : MnemoColors.surface,
+        color: fond,
         borderRadius: BorderRadius.circular(rayon),
         child: InkWell(
           borderRadius: BorderRadius.circular(rayon),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.all(13),
+            padding: EdgeInsets.all(bureau ? 13 : 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(rayon),
-              border: Border.all(color: selected ? MnemoColors.primary : MnemoColors.border),
+              border: bureau
+                  ? Border.all(
+                      color: selected ? MnemoColors.primary : MnemoColors.border,
+                    )
+                  : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
                   kindIcon(kind),
-                  size: 20,
-                  color: selected ? MnemoColors.onPrimary : MnemoColors.primary,
+                  size: bureau ? 20 : 22,
+                  color: encreIcone,
                 ),
                 const Spacer(),
                 Text(
@@ -1047,7 +1084,7 @@ class _KindCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? MnemoColors.onPrimary : MnemoColors.text,
+                    color: encre,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1059,7 +1096,7 @@ class _KindCard extends StatelessWidget {
                     fontSize: 10.5,
                     height: 1.3,
                     color: selected
-                        ? MnemoColors.onPrimary.withValues(alpha: 0.75)
+                        ? encre.withValues(alpha: 0.75)
                         : MnemoColors.textMuted,
                   ),
                 ),
@@ -1106,7 +1143,9 @@ class _PreparationNote extends StatelessWidget {
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       color: MnemoColors.primarySoft,
-      borderColor: MnemoColors.primary.withValues(alpha: 0.25),
+      borderColor: estBureau(context)
+          ? MnemoColors.primary.withValues(alpha: 0.25)
+          : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -77,9 +77,9 @@ class CalendrierMois extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
-        color: MnemoColors.surface,
+        color: bureau ? MnemoColors.surface : MnemoColors.surfaceContainer,
         borderRadius: BorderRadius.circular(bureau ? 8 : 20),
-        border: Border.all(color: MnemoColors.border),
+        border: bureau ? Border.all(color: MnemoColors.border) : null,
       ),
       child: contenu,
     );
@@ -159,7 +159,9 @@ class CalendrierMois extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: choisi
-                  ? MnemoColors.primary.withValues(alpha: 0.12)
+                  ? (bureau
+                      ? MnemoColors.primary.withValues(alpha: 0.12)
+                      : MnemoColors.secondaryContainer)
                   : marqueur?.fond,
               borderRadius: BorderRadius.circular(bureau ? 6 : 10),
               border: today

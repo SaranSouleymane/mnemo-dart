@@ -852,26 +852,35 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
     required VoidCallback onTap,
   }) {
     final palette = paletteOf(context);
+    final bureau = _estBureau;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: actif ? palette.primarySoft : palette.surface,
+          color: actif
+              ? (bureau
+                  ? palette.primarySoft
+                  : palette.secondaryContainer)
+              : (bureau ? palette.surface : palette.surfaceContainer),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: actif
-                ? palette.primary.withValues(alpha: 0.35)
-                : palette.border,
-          ),
+          border: bureau
+              ? Border.all(
+                  color: actif
+                      ? palette.primary.withValues(alpha: 0.35)
+                      : palette.border,
+                )
+              : null,
         ),
         child: Text(
           libelle,
           style: TextStyle(
             fontSize: 12,
             fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
-            color: actif ? palette.primaryDark : palette.text,
+            color: actif
+                ? (bureau ? palette.primaryDark : palette.onSecondaryContainer)
+                : palette.text,
           ),
         ),
       ),
@@ -992,15 +1001,17 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
       ],
       child: Container(
         height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: actif
-                ? palette.primary.withValues(alpha: 0.35)
-                : palette.border,
-          ),
+          color: _estBureau ? palette.surface : palette.surfaceContainer,
+          borderRadius: BorderRadius.circular(22),
+          border: _estBureau
+              ? Border.all(
+                  color: actif
+                      ? palette.primary.withValues(alpha: 0.35)
+                      : palette.border,
+                )
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1239,7 +1250,7 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
   Widget _ligneDossier(ElementStockage element) {
     final palette = paletteOf(context);
     return AppCard(
-      radius: 14,
+      radius: _estBureau ? 14 : 16,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: () => _entrer(element.chemin),
       child: Row(
@@ -1276,19 +1287,25 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
       if (jour.isNotEmpty) detail += ' · $jour';
     }
     if (sousDossier.isNotEmpty) detail += ' · $sousDossier';
+    final bureau = _estBureau;
+    final rayon = BorderRadius.circular(bureau ? 14 : 16);
     final ligne = InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: rayon,
       onTap: () => _clicFichier(element),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selectionne ? palette.primarySoft : palette.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selectionne
-                ? palette.primary.withValues(alpha: 0.35)
-                : palette.border,
-          ),
+          color: selectionne
+              ? (bureau ? palette.primarySoft : palette.secondaryContainer)
+              : (bureau ? palette.surface : palette.surfaceContainer),
+          borderRadius: rayon,
+          border: bureau
+              ? Border.all(
+                  color: selectionne
+                      ? palette.primary.withValues(alpha: 0.35)
+                      : palette.border,
+                )
+              : null,
         ),
         child: Row(
           children: [
@@ -1405,9 +1422,9 @@ class _ExplorateurScreenState extends State<ExplorateurScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: palette.border),
+        color: _estBureau ? palette.surface : palette.surfaceContainer,
+        borderRadius: BorderRadius.circular(_estBureau ? 14 : 16),
+        border: _estBureau ? Border.all(color: palette.border) : null,
       ),
       child: Row(
         children: [

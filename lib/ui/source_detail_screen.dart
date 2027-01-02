@@ -64,7 +64,7 @@ class SourceDetailScreen extends StatelessWidget {
               minimumSize: const Size(40, 40),
               padding: EdgeInsets.zero,
             )
-          : OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
+          : OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
       child: const Icon(Icons.ios_share_rounded, size: 19),
     );
 
@@ -122,12 +122,16 @@ class SourceDetailScreen extends StatelessWidget {
                   width: bureau ? 42 : 48,
                   height: bureau ? 42 : 48,
                   decoration: BoxDecoration(
-                    color: MnemoColors.primarySoft,
-                    borderRadius: BorderRadius.circular(bureau ? 11 : 15),
+                    color: bureau
+                        ? MnemoColors.primarySoft
+                        : MnemoColors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(bureau ? 11 : 12),
                   ),
                   child: Icon(
                     Icons.description_outlined,
-                    color: MnemoColors.primary,
+                    color: bureau
+                        ? MnemoColors.primary
+                        : MnemoColors.onSecondaryContainer,
                     size: bureau ? 21 : 24,
                   ),
                 ),
@@ -471,10 +475,18 @@ class _SetRow extends StatelessWidget {
             width: bureau ? 36 : 40,
             height: bureau ? 36 : 40,
             decoration: BoxDecoration(
-              color: MnemoColors.primarySoft,
+              color: bureau
+                  ? MnemoColors.primarySoft
+                  : MnemoColors.secondaryContainer,
               borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
-            child: Icon(kindIcon(set.kind), color: MnemoColors.primary, size: 19),
+            child: Icon(
+              kindIcon(set.kind),
+              color: bureau
+                  ? MnemoColors.primary
+                  : MnemoColors.onSecondaryContainer,
+              size: 19,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(

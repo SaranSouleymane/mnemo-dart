@@ -23,7 +23,6 @@ Future<SourceScopeChoice?> showSourceScopeSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: MnemoColors.background,
     builder: (_) =>
         _SourceScopeSheet(source: source, parts: parts, initial: selection),
   );
@@ -111,10 +110,10 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
     await showDialog<void>(
       context: context,
       builder: (context) => Dialog(
-        backgroundColor: MnemoColors.background,
+        backgroundColor: estBureau(context) ? MnemoColors.background : null,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 20),
+          borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 28),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 560),

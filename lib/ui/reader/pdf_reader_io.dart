@@ -290,7 +290,6 @@ class _LocalPdfViewState extends State<LocalPdfView> {
         type == 'highlight' ? _couleurSurbrillance : _couleurSoulignement;
     final choix = await ouvrirFeuille<String>(
       context: context,
-      backgroundColor: MnemoColors.surface,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -441,7 +440,9 @@ class _LocalPdfViewState extends State<LocalPdfView> {
       controller: _vue,
       initialPageNumber: _page.clamp(1, 1 << 20),
       params: PdfViewerParams(
-        backgroundColor: MnemoColors.background,
+        backgroundColor: estBureau(context)
+            ? MnemoColors.background
+            : MnemoColors.surfaceLow,
         margin: 12,
         layoutPages: continuous ? null : _dispositionHorizontale,
         // Sans cela, pdfrx garde l'inertie de l'InteractiveViewer (très courte) :
@@ -500,9 +501,15 @@ class _LocalPdfViewState extends State<LocalPdfView> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: fond ?? MnemoColors.surface,
+          color:
+              fond ??
+              (estBureau(context)
+                  ? MnemoColors.surface
+                  : MnemoColors.surfaceContainer),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: MnemoColors.border),
+          border: estBureau(context)
+              ? Border.all(color: MnemoColors.border)
+              : null,
         ),
         child: IconButton(
           padding: EdgeInsets.zero,
@@ -520,8 +527,12 @@ class _LocalPdfViewState extends State<LocalPdfView> {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       decoration: BoxDecoration(
-        color: MnemoColors.background,
-        border: Border(bottom: BorderSide(color: MnemoColors.border)),
+        color: estBureau(context)
+            ? MnemoColors.background
+            : MnemoColors.surfaceContainer,
+        border: estBureau(context)
+            ? Border(bottom: BorderSide(color: MnemoColors.border))
+            : null,
       ),
       child: Row(
         children: [
@@ -577,16 +588,22 @@ class _LocalPdfViewState extends State<LocalPdfView> {
         margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         decoration: BoxDecoration(
-          color: MnemoColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: MnemoColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
+          color: estBureau(context)
+              ? MnemoColors.surface
+              : MnemoColors.surfaceContainer,
+          borderRadius: BorderRadius.circular(estBureau(context) ? 16 : 20),
+          border: estBureau(context)
+              ? Border.all(color: MnemoColors.border)
+              : null,
+          boxShadow: estBureau(context)
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -685,7 +702,9 @@ class _LocalPdfViewState extends State<LocalPdfView> {
               if (_error != null)
                 Positioned.fill(
                   child: ColoredBox(
-                    color: MnemoColors.background,
+                    color: estBureau(context)
+                        ? MnemoColors.background
+                        : MnemoColors.surfaceLow,
                     child: Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -702,11 +721,15 @@ class _LocalPdfViewState extends State<LocalPdfView> {
                 top: 12,
                 right: 12,
                 child: Material(
-                  color: MnemoColors.surface,
-                  elevation: 1,
+                  color: estBureau(context)
+                      ? MnemoColors.surface
+                      : MnemoColors.secondaryContainer,
+                  elevation: estBureau(context) ? 1 : 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(color: MnemoColors.border),
+                    side: estBureau(context)
+                        ? BorderSide(color: MnemoColors.border)
+                        : BorderSide.none,
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(20),
@@ -751,9 +774,13 @@ class _LocalPdfViewState extends State<LocalPdfView> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: MnemoColors.surface.withValues(alpha: 0.92),
+                      color: estBureau(context)
+                          ? MnemoColors.surface.withValues(alpha: 0.92)
+                          : MnemoColors.surfaceHigh,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: MnemoColors.border),
+                      border: estBureau(context)
+                          ? Border.all(color: MnemoColors.border)
+                          : null,
                     ),
                     child: Text(
                       '$_page / $_pages',
