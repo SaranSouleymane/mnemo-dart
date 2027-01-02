@@ -196,7 +196,7 @@ class _SetScreenState extends State<SetScreen> {
           Text(
             set.title,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontSize: estBureau(context) ? 21 : 25,
+              fontSize: estBureau(context) ? 28 : 25,
               height: 1.2,
             ),
           ),
@@ -343,7 +343,7 @@ class _FlashcardProgress extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: AppCard(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(estBureau(context) ? 12 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

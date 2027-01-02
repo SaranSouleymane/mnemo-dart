@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -19,6 +20,7 @@ import 'explorateur_screen.dart';
 import 'format.dart';
 import 'set_screen.dart';
 import 'source_detail_screen.dart';
+import 'widgets/barre_titre.dart';
 import 'widgets/common.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -34,15 +36,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? _busyLabel;
 
   @override
+  void initState() {
+    super.initState();
+    RechercheGlobale.controleur.addListener(_surRechercheGlobale);
+  }
+
+  @override
   void dispose() {
+    RechercheGlobale.controleur.removeListener(_surRechercheGlobale);
     _search.dispose();
     super.dispose();
+  }
+
+  void _surRechercheGlobale() {
+    if (mounted && estBureau(context)) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final query = _search.text.trim().toLowerCase();
+    final bureau = estBureau(context);
+    final champ = bureau ? RechercheGlobale.controleur : _search;
+    final query = champ.text.trim().toLowerCase();
     final subjects = app.subjects;
 
     var sources = app.sources.where((source) {
@@ -67,7 +82,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       child: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 16 : 12, bureau ? 24 : 20, 32),
             children: [
               Row(
                 children: [
@@ -77,9 +92,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       children: [
                         Text(
                           'Cours',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.displaySmall?.copyWith(fontSize: 32),
+                          style: Theme.of(context).textTheme.displaySmall
+                              ?.copyWith(fontSize: bureau ? 28 : 32),
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -93,34 +107,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   FilledButton.icon(
                     onPressed: _openAddSheet,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      minimumSize: Size(0, bureau ? 32 : 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    icon: const Icon(Icons.add_rounded, size: 18),
+                    icon: const Icon(Icons.add_rounded, size: 16),
                     label: const Text('Ajouter'),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Rechercher un cours ou un support',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          onPressed: () => setState(_search.clear),
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                        ),
+              SizedBox(height: bureau ? 12 : 20),
+              if (!bureau)
+                TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Rechercher un cours ou un support',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () => setState(_search.clear),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                  ),
                 ),
-              ),
               if (subjects.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                SizedBox(height: bureau ? 6 : 14),
                 SizedBox(
-                  height: 38,
+                  height: bureau ? 32 : 38,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -182,8 +197,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 SourceDetailScreen(sourceId: source.id),
                           ),
                         ),
+                        onContextMenu: (position) =>
+                            _menuCours(context, app, source, position),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                     ],
                 ],
                 if (freeSets.isNotEmpty) ...[
@@ -200,8 +217,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           builder: (_) => SetScreen(setId: set.id),
                         ),
                       ),
+                      onContextMenu: (position) =>
+                          _menuSupport(context, app, set, position),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                   ],
                 ],
               ],
@@ -211,6 +230,229 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
     );
+  }
+
+  /// Menu contextuel (clic droit) sur un cours de la liste.
+  Future<void> _menuCours(
+    BuildContext context,
+    AppState app,
+    SourceDoc source,
+    Offset position,
+  ) async {
+    final choix = await _ouvrirMenu(context, position, [
+      _entreeMenu('open', Icons.open_in_new_rounded, 'Ouvrir'),
+      _entreeMenu(
+        'edit',
+        Icons.drive_file_rename_outline_rounded,
+        'Modifier le titre',
+      ),
+      _entreeMenu('delete', Icons.delete_outline_rounded, 'Supprimer'),
+    ]);
+    if (choix == null || !context.mounted) return;
+    switch (choix) {
+      case 'open':
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SourceDetailScreen(sourceId: source.id),
+          ),
+        );
+      case 'edit':
+        await _modifierCours(context, app, source);
+      case 'delete':
+        final ok = await _confirmerSuppression(
+          context,
+          titre: 'Supprimer ce cours ?',
+          message:
+              'Le texte du cours et tous les supports générés à partir de lui seront supprimés. '
+              'Cette action ne peut pas être annulée.',
+        );
+        if (ok && context.mounted) {
+          await app.deleteSource(source.id);
+          if (context.mounted) showToast(context, 'Cours supprimé.');
+        }
+    }
+  }
+
+  /// Menu contextuel (clic droit) sur un support libre de la liste.
+  Future<void> _menuSupport(
+    BuildContext context,
+    AppState app,
+    StudySet set,
+    Offset position,
+  ) async {
+    final choix = await _ouvrirMenu(context, position, [
+      _entreeMenu('open', Icons.open_in_new_rounded, 'Ouvrir'),
+      _entreeMenu('rename', Icons.drive_file_rename_outline_rounded, 'Renommer'),
+      _entreeMenu('delete', Icons.delete_outline_rounded, 'Supprimer'),
+    ]);
+    if (choix == null || !context.mounted) return;
+    switch (choix) {
+      case 'open':
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => SetScreen(setId: set.id)),
+        );
+      case 'rename':
+        await _renommerSupport(context, app, set);
+      case 'delete':
+        final ok = await _confirmerSuppression(
+          context,
+          titre: 'Supprimer ce support ?',
+          message:
+              'Le support et sa progression de révision seront définitivement supprimés.',
+        );
+        if (ok && context.mounted) {
+          await app.deleteSet(set.id);
+          if (context.mounted) showToast(context, 'Support supprimé.');
+        }
+    }
+  }
+
+  Future<String?> _ouvrirMenu(
+    BuildContext context,
+    Offset position,
+    List<PopupMenuEntry<String>> items,
+  ) {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final taille = overlay?.size ?? MediaQuery.of(context).size;
+    return showMenu<String>(
+      context: context,
+      color: MnemoColors.surface,
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        math.max(0, taille.width - position.dx),
+        math.max(0, taille.height - position.dy),
+      ),
+      items: items,
+    );
+  }
+
+  PopupMenuItem<String> _entreeMenu(
+    String valeur,
+    IconData icone,
+    String libelle,
+  ) {
+    return PopupMenuItem<String>(
+      value: valeur,
+      height: 34,
+      child: Row(
+        children: [
+          Icon(icone, size: 16, color: MnemoColors.textMuted),
+          const SizedBox(width: 10),
+          Text(libelle),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _modifierCours(
+    BuildContext context,
+    AppState app,
+    SourceDoc source,
+  ) async {
+    final titre = TextEditingController(text: source.title);
+    final matiere = TextEditingController(text: source.subject);
+    final enregistre = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Modifier le cours'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titre,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Titre'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: matiere,
+              decoration: const InputDecoration(labelText: 'Matière'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (enregistre == true && titre.text.trim().isNotEmpty) {
+      await app.updateSource(
+        source.copyWith(
+          title: titre.text.trim(),
+          subject: matiere.text.trim().isEmpty ? 'Général' : matiere.text.trim(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    titre.dispose();
+    matiere.dispose();
+  }
+
+  Future<void> _renommerSupport(
+    BuildContext context,
+    AppState app,
+    StudySet set,
+  ) async {
+    final titre = TextEditingController(text: set.title);
+    final enregistre = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Renommer le support'),
+        content: TextField(
+          controller: titre,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Titre'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (enregistre == true && titre.text.trim().isNotEmpty) {
+      await app.renameSet(set.id, titre.text.trim());
+    }
+    titre.dispose();
+  }
+
+  Future<bool> _confirmerSuppression(
+    BuildContext context, {
+    required String titre,
+    required String message,
+  }) async {
+    final resultat = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(titre),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: MnemoColors.danger),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    return resultat ?? false;
   }
 
   void _openAddSheet() {
@@ -766,27 +1008,30 @@ class _SourceCard extends StatelessWidget {
     required this.source,
     required this.setCount,
     required this.onTap,
+    this.onContextMenu,
   });
 
   final SourceDoc source;
   final int setCount;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
+    final bureau = estBureau(context);
+    final carte = AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(bureau ? 10 : 14),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: bureau ? 36 : 44,
+            height: bureau ? 36 : 44,
             decoration: BoxDecoration(
               color: MnemoColors.primarySoft,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 13),
             ),
-            child: Icon(_icon, color: MnemoColors.primary, size: 21),
+            child: Icon(_icon, color: MnemoColors.primary, size: bureau ? 18 : 21),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -841,6 +1086,12 @@ class _SourceCard extends StatelessWidget {
         ],
       ),
     );
+    if (onContextMenu == null) return carte;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapDown: (details) => onContextMenu!(details.globalPosition),
+      child: carte,
+    );
   }
 
   IconData get _icon => switch (source.origin) {
@@ -853,35 +1104,41 @@ class _SourceCard extends StatelessWidget {
 }
 
 class _FreeSetCard extends StatelessWidget {
-  const _FreeSetCard({required this.set, required this.onTap});
+  const _FreeSetCard({
+    required this.set,
+    required this.onTap,
+    this.onContextMenu,
+  });
 
   final StudySet set;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     final count = switch (set.kind) {
       StudyKind.flashcards => '${set.cards.length} cartes',
       StudyKind.quiz => '${set.questions.length} questions',
       StudyKind.exercises => '${set.exercises.length} exercices',
       _ => 'Support de révision',
     };
-    return AppCard(
+    final carte = AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(bureau ? 10 : 14),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: bureau ? 36 : 44,
+            height: bureau ? 36 : 44,
             decoration: BoxDecoration(
               color: MnemoColors.sandSoft,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 13),
             ),
             child: Icon(
               kindIcon(set.kind),
               color: MnemoColors.sandIcon,
-              size: 21,
+              size: bureau ? 18 : 21,
             ),
           ),
           const SizedBox(width: 13),
@@ -921,6 +1178,12 @@ class _FreeSetCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onContextMenu == null) return carte;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapDown: (details) => onContextMenu!(details.globalPosition),
+      child: carte,
     );
   }
 }

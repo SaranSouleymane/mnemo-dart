@@ -497,6 +497,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_edition ? 'Modifier l\'examen' : 'Nouvel examen'),
+        actions: bureau
+            ? [
+                precedent,
+                const SizedBox(width: 8),
+                suivant,
+                const SizedBox(width: 12),
+              ]
+            : null,
       ),
       body: SafeArea(
         bottom: false,
@@ -524,7 +532,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: bureau
+          ? null
+          : SafeArea(
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(

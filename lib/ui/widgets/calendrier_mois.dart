@@ -78,7 +78,7 @@ class CalendrierMois extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 20),
         border: Border.all(color: MnemoColors.border),
       ),
       child: contenu,
@@ -153,7 +153,7 @@ class CalendrierMois extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: (disponible && onJour != null) ? () => onJour!(iso) : null,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(bureau ? 6 : 10),
           child: Container(
             height: bureau ? 38 : 54,
             alignment: Alignment.center,
@@ -161,7 +161,7 @@ class CalendrierMois extends StatelessWidget {
               color: choisi
                   ? MnemoColors.primary.withValues(alpha: 0.12)
                   : marqueur?.fond,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 10),
               border: today
                   ? Border.all(color: MnemoColors.primary, width: 1.2)
                   : null,

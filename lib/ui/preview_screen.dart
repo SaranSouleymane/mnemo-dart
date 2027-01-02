@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
@@ -36,7 +37,57 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
     final bureau = estBureau(context);
 
-    return Scaffold(
+    final contenu = ListView(
+      padding: EdgeInsets.fromLTRB(
+        bureau ? 24 : 20,
+        bureau ? 8 : 4,
+        bureau ? 24 : 20,
+        24,
+      ),
+      children: [
+        if (set.demo)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
+            child: DemoBanner(),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: AiDisclaimer(note: widget.note),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Pill(
+              label: kindLabel(set.kind),
+              background: MnemoColors.primarySoft,
+              foreground: MnemoColors.primary,
+              icon: kindIcon(set.kind),
+            ),
+            Pill(label: difficultyLabel(set.difficulty)),
+            Pill(label: meta),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          set.title,
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontSize: bureau ? 20 : 24),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          set.subject,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
+        ),
+        const SizedBox(height: 20),
+        SetContent(set: set),
+      ],
+    );
+
+    final page = Scaffold(
       appBar: AppBar(
         title: const Text('Aperçu'),
         actions: [
@@ -53,76 +104,64 @@ class _PreviewScreenState extends State<PreviewScreen> {
           ),
         ],
       ),
-      body: colonneBureau(
-        context,
-        ListView(
-          padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 12 : 4, bureau ? 24 : 20, 24),
-          children: [
-          if (set.demo)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 14),
-              child: DemoBanner(),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: AiDisclaimer(note: widget.note),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Pill(
-                label: kindLabel(set.kind),
-                background: MnemoColors.primarySoft,
-                foreground: MnemoColors.primary,
-                icon: kindIcon(set.kind),
-              ),
-              Pill(label: difficultyLabel(set.difficulty)),
-              Pill(label: meta),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(set.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: bureau ? 20 : 24)),
-          const SizedBox(height: 4),
-          Text(
-            set.subject,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
-          ),
-          const SizedBox(height: 20),
-          SetContent(set: set),
-          ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          decoration: BoxDecoration(
-            color: MnemoColors.surface,
-            border: Border(top: BorderSide(color: MnemoColors.border)),
-          ),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: bureau ? 860 : double.infinity),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 12, bureau ? 24 : 20, bureau ? 16 : 12),
-                child: Row(
-                  mainAxisAlignment: bureau ? MainAxisAlignment.end : MainAxisAlignment.start,
-                  children: [
-                    if (bureau) ...[
-                      OutlinedButton(
-                        onPressed: () => _shareJson(context),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(40, 40),
-                          padding: EdgeInsets.zero,
+      // Bureau : barre de commandes compacte en haut de la zone de contenu.
+      body: bureau
+          ? Column(
+              children: [
+                colonneBureau(
+                  context,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+                    child: Row(
+                      children: [
+                        Tooltip(
+                          message: 'Partager le support',
+                          waitDuration: const Duration(milliseconds: 600),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _shareJson(context),
+                            icon: const Icon(Icons.ios_share_rounded, size: 16),
+                            label: const Text('Partager'),
+                          ),
                         ),
-                        child: const Icon(Icons.ios_share_rounded, size: 19),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: _saved ? () => _openSet(context) : _save,
-                        child: Text(_saved ? 'Ouvrir le support' : 'Enregistrer'),
-                      ),
-                    ] else ...[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: _saved
+                              ? 'Ouvrir le support'
+                              : 'Enregistrer dans la bibliothèque (Ctrl+S)',
+                          waitDuration: const Duration(milliseconds: 600),
+                          child: FilledButton.icon(
+                            onPressed: _saved ? () => _openSet(context) : _save,
+                            icon: Icon(
+                              _saved
+                                  ? Icons.open_in_new_rounded
+                                  : Icons.check_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              _saved ? 'Ouvrir le support' : 'Enregistrer',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(child: colonneBureau(context, contenu)),
+              ],
+            )
+          : colonneBureau(context, contenu),
+      bottomNavigationBar: bureau
+          ? null
+          : SafeArea(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: MnemoColors.surface,
+                  border: Border(top: BorderSide(color: MnemoColors.border)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: Row(
+                    children: [
                       Expanded(
                         child: FilledButton(
                           onPressed: _saved ? () => _openSet(context) : _save,
@@ -132,17 +171,25 @@ class _PreviewScreenState extends State<PreviewScreen> {
                       const SizedBox(width: 10),
                       OutlinedButton(
                         onPressed: () => _shareJson(context),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(52, 54),
+                        ),
                         child: const Icon(Icons.ios_share_rounded, size: 19),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      ),
+    );
+    if (!bureau) return page;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+          if (!_saved) _save();
+        },
+      },
+      child: Focus(autofocus: true, child: page),
     );
   }
 

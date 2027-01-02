@@ -127,7 +127,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       Text(
                         'Ton espace\nde révision.',
                         style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                              fontSize: bureau ? 32 : (width < 380 ? 34 : 40),
+                              fontSize: bureau ? 28 : (width < 380 ? 34 : 40),
                               height: 1.08,
                             ),
                       ),

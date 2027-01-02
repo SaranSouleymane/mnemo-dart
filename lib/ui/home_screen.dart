@@ -126,24 +126,20 @@ class HomeScreen extends StatelessWidget {
     List<PlanTask> tasks,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(32, 20, 32, 40),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         Row(
           children: [
             Text(
               'Aujourd\'hui',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
+              style: Theme.of(context).textTheme.displaySmall,
             ),
             const Spacer(),
             if (app.quota != null) _QuotaChip(quota: app.quota!),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 14),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -153,16 +149,16 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _salutation(context, now),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   if (app.health?.demo == true) ...[
                     const DemoBanner(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ],
                   _hero(context, app, now, due),
                 ],
               ),
             ),
-            const SizedBox(width: 24),
+            const SizedBox(width: 20),
             Expanded(
               flex: 2,
               child: Column(
@@ -192,21 +188,26 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _salutation(BuildContext context, DateTime now) {
+    final bureau = estBureau(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           '${greeting(now)},',
-          style: Theme.of(
-            context,
-          ).textTheme.displaySmall?.copyWith(fontSize: 32),
+          style: bureau
+              ? Theme.of(context).textTheme.headlineSmall
+              : Theme.of(
+                  context,
+                ).textTheme.displaySmall?.copyWith(fontSize: 32),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           capitalize(longDate(now)),
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
+          style:
+              (bureau
+                      ? Theme.of(context).textTheme.bodySmall
+                      : Theme.of(context).textTheme.bodyMedium)
+                  ?.copyWith(color: MnemoColors.textMuted),
         ),
       ],
     );
@@ -289,7 +290,7 @@ class HomeScreen extends StatelessWidget {
       ),
       if (vide)
         AppCard(
-          padding: const EdgeInsets.all(18),
+          padding: EdgeInsets.all(estBureau(context) ? 12 : 18),
           child: Row(
             children: [
               Icon(Icons.wb_sunny_outlined, size: 20, color: MnemoColors.sand),
@@ -372,19 +373,20 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _commence(BuildContext context) {
+    final bureau = estBureau(context);
     return AppCard(
       color: MnemoColors.primarySoft,
       borderColor: MnemoColors.primarySoft,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(bureau ? 14 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.auto_awesome_outlined,
             color: MnemoColors.primary,
-            size: 24,
+            size: bureau ? 20 : 24,
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: bureau ? 8 : 12),
           Text(
             'Commence par un cours',
             style: Theme.of(context).textTheme.titleMedium,
@@ -395,7 +397,7 @@ class HomeScreen extends StatelessWidget {
             'flashcards et QCM prêts à réviser.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: bureau ? 10 : 14),
           OutlinedButton(
             onPressed: onOpenLibrary,
             child: const Text('Ajouter un cours'),
@@ -453,16 +455,20 @@ class _QuotaChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final low = quota.remaining <= 5;
+    final bureau = estBureau(context);
     final color = low ? MnemoColors.danger : MnemoColors.textMuted;
     return Tooltip(
       message:
           '${quota.used} génération${quota.used > 1 ? 's' : ''} utilisée${quota.used > 1 ? 's' : ''} '
           'sur ${quota.limit} (24 h glissantes)',
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: EdgeInsets.symmetric(
+          horizontal: bureau ? 8 : 10,
+          vertical: bureau ? 4 : 7,
+        ),
         decoration: BoxDecoration(
           color: low ? MnemoColors.dangerSoft : MnemoColors.background,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(bureau ? 4 : 999),
           border: Border.all(
             color: low
                 ? MnemoColors.danger.withValues(alpha: 0.3)
@@ -511,30 +517,38 @@ class _DueHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = goal == 0 ? 0.0 : reviewedToday / goal;
+    final bureau = estBureau(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 22, 18, 22),
+      padding: bureau
+          ? const EdgeInsets.fromLTRB(18, 16, 16, 16)
+          : const EdgeInsets.fromLTRB(22, 22, 18, 22),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(26),
+        // Bureau : aplat sarcelle sobre, coins 8 px (pas de dégradé ni d'ornement).
+        color: bureau ? MnemoColors.brandStart : null,
+        gradient: bureau
+            ? null
+            : LinearGradient(
+                colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 26),
       ),
       child: Stack(
         children: [
-          Positioned(
-            right: -34,
-            top: -46,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.06),
+          if (!bureau)
+            Positioned(
+              right: -34,
+              top: -46,
+              child: Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
               ),
             ),
-          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -555,10 +569,10 @@ class _DueHero extends StatelessWidget {
                     Text(
                       due > 0 ? '$due' : 'À jour',
                       style: TextStyle(
-                        fontSize: due > 0 ? 44 : 34,
+                        fontSize: due > 0 ? (bureau ? 36 : 44) : (bureau ? 28 : 34),
                         height: 1.05,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -1.4,
+                        letterSpacing: bureau ? -0.6 : -1.4,
                         color: Colors.white,
                       ),
                     ),
@@ -592,8 +606,15 @@ class _DueHero extends StatelessWidget {
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: MnemoColors.brandStart,
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        minimumSize: Size(0, bureau ? 32 : 44),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: bureau ? 14 : 20,
+                        ),
+                        shape: bureau
+                            ? RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              )
+                            : null,
                       ),
                       child: Text(
                         due > 0
@@ -609,16 +630,16 @@ class _DueHero extends StatelessWidget {
               const SizedBox(width: 12),
               ProgressRing(
                 value: progress,
-                size: 84,
-                stroke: 7,
+                size: bureau ? 64 : 84,
+                stroke: bureau ? 6 : 7,
                 center: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       '$reviewedToday',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
-                        fontSize: 21,
+                        fontSize: bureau ? 17 : 21,
                         fontWeight: FontWeight.w700,
                         height: 1.1,
                       ),
@@ -627,7 +648,7 @@ class _DueHero extends StatelessWidget {
                       '/ $goal',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.65),
-                        fontSize: 11,
+                        fontSize: bureau ? 10 : 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -650,6 +671,7 @@ class _ExamBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     final days = daysBetween(DateTime.now(), exam.date);
     final label = switch (days) {
       0 => 'Examen aujourd\'hui',
@@ -659,16 +681,19 @@ class _ExamBanner extends StatelessWidget {
     return AppCard(
       color: MnemoColors.sandSoft,
       borderColor: MnemoColors.sand.withValues(alpha: 0.55),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: bureau ? 14 : 18,
+        vertical: bureau ? 10 : 14,
+      ),
       onTap: onTap,
       child: Row(
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: bureau ? 34 : 38,
+            height: bureau ? 34 : 38,
             decoration: BoxDecoration(
               color: MnemoColors.sand.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(
               Icons.event_outlined,
@@ -783,6 +808,7 @@ class _RecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     final meta = switch (set.kind) {
       StudyKind.flashcards =>
         '${set.cards.length} cartes · ${set.dueCardsAtNow} à revoir',
@@ -791,21 +817,21 @@ class _RecentCard extends StatelessWidget {
       _ => 'Support de révision',
     };
     return SizedBox(
-      width: 220,
+      width: bureau ? 200 : 220,
       child: AppCard(
         onTap: onTap,
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(bureau ? 12 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: bureau ? 30 : 32,
+                  height: bureau ? 30 : 32,
                   decoration: BoxDecoration(
                     color: MnemoColors.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(bureau ? 6 : 10),
                   ),
                   child: Icon(
                     kindIcon(set.kind),
@@ -817,7 +843,7 @@ class _RecentCard extends StatelessWidget {
                 Pill(label: kindLabel(set.kind)),
               ],
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: bureau ? 8 : 12),
             Text(
               set.title,
               maxLines: 2,

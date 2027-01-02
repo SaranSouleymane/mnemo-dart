@@ -3,9 +3,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
+import 'services/fenetre.dart' if (dart.library.io) 'services/fenetre_io.dart';
 import 'state/app_state.dart';
 import 'ui/auth_screen.dart';
 import 'ui/shell.dart';
+import 'ui/widgets/barre_titre.dart';
 import 'ui/widgets/common.dart';
 
 class MnemoApp extends StatefulWidget {
@@ -17,6 +19,7 @@ class MnemoApp extends StatefulWidget {
 
 class _MnemoAppState extends State<MnemoApp> with WidgetsBindingObserver {
   late Brightness _platformBrightness;
+  final GlobalKey<NavigatorState> _navigatorCle = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -51,6 +54,7 @@ class _MnemoAppState extends State<MnemoApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'Memora Prime',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorCle,
       theme: buildMnemoTheme(brightness),
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
@@ -59,6 +63,12 @@ class _MnemoAppState extends State<MnemoApp> with WidgetsBindingObserver {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) {
+        final contenu = child ?? const SizedBox.shrink();
+        return fenetrePersonnalisee
+            ? CadreFenetre(navigatorCle: _navigatorCle, child: contenu)
+            : contenu;
+      },
       home: const RootGate(),
     );
   }

@@ -190,7 +190,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                       padding: EdgeInsets.all(bureau ? 20 : 26),
                       decoration: BoxDecoration(
                         color: MnemoColors.surface,
-                        borderRadius: BorderRadius.circular(bureau ? 14 : 26),
+                        borderRadius: BorderRadius.circular(bureau ? 8 : 26),
                         border: Border.all(
                           color: _flipped
                               ? MnemoColors.primary.withValues(alpha: 0.35)

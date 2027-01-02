@@ -139,7 +139,7 @@ class SourceDetailScreen extends StatelessWidget {
                       Text(
                         source.title,
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontSize: bureau ? 20 : 24,
+                          fontSize: bureau ? 28 : 24,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -204,15 +204,15 @@ class SourceDetailScreen extends StatelessWidget {
                 builder: (_) => SourceReaderScreen(sourceId: source.id),
               ),
             ),
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.all(bureau ? 10 : 14),
             child: Row(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: bureau ? 36 : 40,
+                  height: bureau ? 36 : 40,
                   decoration: BoxDecoration(
                     color: MnemoColors.sandSoft,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(bureau ? 6 : 12),
                   ),
                   child: Icon(
                     Icons.menu_book_outlined,
@@ -258,7 +258,7 @@ class SourceDetailScreen extends StatelessWidget {
           ),
           if (sets.isEmpty)
             AppCard(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(bureau ? 14 : 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -293,7 +293,7 @@ class SourceDetailScreen extends StatelessWidget {
                 : 'Texte masqué',
           ),
           AppCard(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(bureau ? 14 : 18),
             child: source.needsPreparation
                 ? Text(
                     'Le fichier est enregistré sur cet appareil. Son texte sera '
@@ -459,19 +459,20 @@ class _SetRow extends StatelessWidget {
       StudyKind.exercises => '${set.exercises.length} exercices',
       _ => 'Support de révision',
     };
+    final bureau = estBureau(context);
     return AppCard(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => SetScreen(setId: set.id)),
       ),
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(bureau ? 10 : 14),
       child: Row(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: bureau ? 36 : 40,
+            height: bureau ? 36 : 40,
             decoration: BoxDecoration(
               color: MnemoColors.primarySoft,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(kindIcon(set.kind), color: MnemoColors.primary, size: 19),
           ),

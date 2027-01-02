@@ -264,7 +264,9 @@ class _CreateScreenState extends State<CreateScreen> {
                 if (!canPop) ...[
                   Text(
                     'Créer',
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 32),
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      fontSize: bureau ? 28 : 32,
+                    ),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -673,11 +675,12 @@ class _ModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(bureau ? 3 : 4),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 15),
         border: Border.all(color: MnemoColors.border),
       ),
       child: Row(
@@ -719,14 +722,16 @@ class _ModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
+    final radius = BorderRadius.circular(bureau ? 6 : 12);
     return Material(
       color: selected ? MnemoColors.primarySoft : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: radius,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11),
+          padding: EdgeInsets.symmetric(vertical: bureau ? 8 : 11),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -761,18 +766,19 @@ class _KindCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rayon = estBureau(context) ? 8.0 : 18.0;
     return SizedBox(
       width: 118,
       child: Material(
         color: selected ? MnemoColors.primary : MnemoColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(rayon),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(rayon),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(rayon),
               border: Border.all(color: selected ? MnemoColors.primary : MnemoColors.border),
             ),
             child: Column(

@@ -59,7 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           const SectionHeader(title: 'Serveur'),
           AppCard(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(estBureau(context) ? 14 : 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -74,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : health.demo
                                 ? MnemoColors.sandSoft
                                 : MnemoColors.primarySoft,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(estBureau(context) ? 6 : 12),
                       ),
                       child: Icon(
                         health == null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined,
@@ -184,6 +184,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<String>(
+                    style: estBureau(context)
+                        ? SegmentedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          )
+                        : null,
                     segments: const [
                       ButtonSegment(value: 'system', label: Text('Système')),
                       ButtonSegment(value: 'light', label: Text('Clair')),
@@ -363,7 +372,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 24),
           const SectionHeader(title: 'À propos'),
           AppCard(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(estBureau(context) ? 14 : 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

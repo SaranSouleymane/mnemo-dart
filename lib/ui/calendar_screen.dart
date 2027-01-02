@@ -39,10 +39,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final upcoming = app.exams.where((exam) => !dateOnly(exam.date).isBefore(dateOnly(DateTime.now()))).toList();
     final upcomingTasks = app.tasks.where((task) => !task.done && !task.date.isBefore(dateOnly(DateTime.now()))).length;
 
+    final bureau = estBureau(context);
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: bureau
+            ? const EdgeInsets.fromLTRB(24, 16, 24, 40)
+            : const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           Row(
             children: [
@@ -52,7 +55,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children: [
                     Text(
                       'Calendrier',
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 32),
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        fontSize: estBureau(context) ? 28 : 32,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -65,7 +70,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               FilledButton.icon(
                 onPressed: () => _addExam(app),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44),
+                  minimumSize: Size(0, bureau ? 32 : 44),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
@@ -73,9 +78,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: bureau ? 12 : 20),
           AppCard(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+            padding: EdgeInsets.fromLTRB(12, bureau ? 8 : 12, 12, bureau ? 10 : 14),
             child: Column(
               children: [
                 Row(
@@ -125,7 +130,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: bureau ? 12 : 20),
           Row(
             children: [
               Expanded(
@@ -401,15 +406,17 @@ class _DayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textColor = selected ? MnemoColors.onPrimary : MnemoColors.text;
+    final bureau = estBureau(context);
+    final radius = BorderRadius.circular(bureau ? 6 : 12);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: radius,
       child: Container(
-        height: 46,
+        height: bureau ? 36 : 46,
         margin: const EdgeInsets.all(1.5),
         decoration: BoxDecoration(
           color: selected ? MnemoColors.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: radius,
           border: today && !selected ? Border.all(color: MnemoColors.primary, width: 1.2) : null,
         ),
         child: Column(

@@ -53,6 +53,14 @@ class ExamPlanningScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(apercu ? 'Aperçu du planning' : 'Planning de l\'examen'),
+        actions: apercu && bureau
+            ? [
+                boutonModifier,
+                const SizedBox(width: 8),
+                boutonValider,
+                const SizedBox(width: 12),
+              ]
+            : null,
       ),
       body: SafeArea(
         bottom: false,
@@ -102,7 +110,7 @@ class ExamPlanningScreen extends StatelessWidget {
         ),
         ),
       ),
-      bottomNavigationBar: apercu
+      bottomNavigationBar: apercu && !bureau
           ? SafeArea(
               top: false,
               child: Center(
@@ -141,29 +149,33 @@ class ExamPlanningScreen extends StatelessWidget {
     final periode = isSameDay(debut, fin)
         ? 'Examen le ${shortDate(fin)}'
         : 'Du ${shortDate(debut)} au ${shortDate(fin)} · examen le ${shortDate(fin)}';
+    final bureau = estBureau(context);
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(bureau ? 14 : 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
-        ),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 22),
+        color: bureau ? MnemoColors.brandStart : null,
+        gradient: bureau
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [MnemoColors.brandStart, MnemoColors.brandEnd],
+              ),
       ),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: bureau ? 36 : 46,
+            height: bureau ? 36 : 46,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.20),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 14),
             ),
             child: Icon(
               apercu ? Icons.preview_rounded : Icons.event_note_rounded,
               color: Colors.white,
-              size: 22,
+              size: bureau ? 18 : 22,
             ),
           ),
           const SizedBox(width: 12),
@@ -339,7 +351,7 @@ class ExamPlanningScreen extends StatelessWidget {
           backgroundColor: MnemoColors.surface,
           insetPadding: const EdgeInsets.all(40),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(8),
             side: BorderSide(color: MnemoColors.border),
           ),
           child: ConstrainedBox(

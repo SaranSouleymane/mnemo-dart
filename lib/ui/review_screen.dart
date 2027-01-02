@@ -49,16 +49,21 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final showExercises = _filter == null || _filter == 'exercises';
     final showTexts = _filter == null || _filter == 'text';
 
+    final bureau = estBureau(context);
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: bureau
+            ? const EdgeInsets.fromLTRB(24, 16, 24, 40)
+            : const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           Text(
             'Réviser',
             style: Theme.of(
               context,
-            ).textTheme.displaySmall?.copyWith(fontSize: 32),
+            ).textTheme.displaySmall?.copyWith(
+              fontSize: estBureau(context) ? 28 : 32,
+            ),
           ),
           const SizedBox(height: 3),
           Text(
@@ -67,7 +72,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: bureau ? 14 : 20),
           _ReviewHero(
             due: app.dueCount,
             goal: app.settings.dailyGoal,
@@ -75,9 +80,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
             dueSets: dueSets,
             onStart: () => _startDue(context, dueSets),
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: bureau ? 12 : 18),
           SizedBox(
-            height: 38,
+            height: bureau ? 32 : 38,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -117,7 +122,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          SizedBox(height: bureau ? 14 : 22),
           if (app.sets.isEmpty)
             EmptyState(
               icon: Icons.style_outlined,
@@ -384,20 +389,21 @@ class _ReviewHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     final progress = goal == 0 ? 0.0 : reviewedToday / goal;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(bureau ? 16 : 20),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 24),
         border: Border.all(color: MnemoColors.border),
       ),
       child: Row(
         children: [
           ProgressRing(
             value: progress,
-            size: 74,
-            stroke: 7,
+            size: bureau ? 64 : 74,
+            stroke: bureau ? 6 : 7,
             trackColor: MnemoColors.primarySoft,
             color: MnemoColors.primary,
             center: Column(
@@ -405,8 +411,8 @@ class _ReviewHero extends StatelessWidget {
               children: [
                 Text(
                   '$due',
-                  style: const TextStyle(
-                    fontSize: 23,
+                  style: TextStyle(
+                    fontSize: bureau ? 20 : 23,
                     fontWeight: FontWeight.w700,
                     height: 1.1,
                   ),
@@ -438,12 +444,12 @@ class _ReviewHero extends StatelessWidget {
                     context,
                   ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: bureau ? 8 : 10),
                 FilledButton(
                   onPressed: onStart,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    minimumSize: Size(0, bureau ? 32 : 40),
+                    padding: EdgeInsets.symmetric(horizontal: bureau ? 14 : 18),
                   ),
                   child: Text(due > 0 ? 'Commencer' : 'Voir mes cartes'),
                 ),
@@ -517,7 +523,10 @@ class _Section extends StatelessWidget {
             ),
           )
         else ...[
-          for (final child in children) ...[child, const SizedBox(height: 10)],
+          for (final child in children) ...[
+            child,
+            SizedBox(height: estBureau(context) ? 8 : 10),
+          ],
           if (count > 4)
             Center(
               child: TextButton(
@@ -548,21 +557,22 @@ class _SetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(bureau ? 10 : 14),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: bureau ? 36 : 42,
+            height: bureau ? 36 : 42,
             decoration: BoxDecoration(
               color: MnemoColors.primarySoft,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(bureau ? 6 : 12),
             ),
             child: Icon(
               kindIcon(set.kind),
-              size: 19,
+              size: bureau ? 18 : 19,
               color: MnemoColors.primary,
             ),
           ),
@@ -596,15 +606,20 @@ class _SetRow extends StatelessWidget {
           FilledButton.tonal(
             onPressed: onAction,
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: Size(0, bureau ? 32 : 34),
+              padding: EdgeInsets.symmetric(horizontal: bureau ? 10 : 12),
               backgroundColor: MnemoColors.background,
               foregroundColor: MnemoColors.primary,
-              textStyle: const TextStyle(
-                fontFamily: 'Manrope',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+              textStyle: bureau
+                  ? const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : const TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
             ),
             child: Text(actionLabel),
           ),

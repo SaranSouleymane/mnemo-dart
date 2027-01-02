@@ -9,6 +9,7 @@ import 'home_screen.dart';
 import 'library_screen.dart';
 import 'review_screen.dart';
 import 'settings_screen.dart';
+import 'widgets/barre_titre.dart';
 import 'widgets/common.dart';
 
 class AppShell extends StatefulWidget {
@@ -22,6 +23,26 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   void _go(int index) => setState(() => _index = index);
+
+  @override
+  void initState() {
+    super.initState();
+    RechercheGlobale.controleur.addListener(_surRecherche);
+  }
+
+  @override
+  void dispose() {
+    RechercheGlobale.controleur.removeListener(_surRecherche);
+    super.dispose();
+  }
+
+  /// Taper dans la recherche globale de la barre de titre ouvre l'écran Cours.
+  void _surRecherche() {
+    if (!mounted) return;
+    if (RechercheGlobale.controleur.text.trim().isNotEmpty && _index != 1) {
+      setState(() => _index = 1);
+    }
+  }
 
   Widget _pages() => IndexedStack(
     index: _index,
@@ -113,6 +134,8 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+/// NavigationView Fluent : panneau latéral déployé (~240 px) ou réduit à ses
+/// icônes (~48 px), items compacts avec indicateur d'accent, réglages en bas.
 class _BarreLaterale extends StatelessWidget {
   const _BarreLaterale({
     required this.index,
@@ -124,76 +147,51 @@ class _BarreLaterale extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onSettings;
 
-  static const _destinations = <(IconData, IconData, String)>[
-    (Icons.today_outlined, Icons.today_rounded, 'Aujourd\'hui'),
-    (Icons.menu_book_outlined, Icons.menu_book_rounded, 'Cours'),
-    (Icons.add_circle_outline_rounded, Icons.add_circle_rounded, 'Créer'),
-    (Icons.style_outlined, Icons.style_rounded, 'Réviser'),
-    (Icons.calendar_month_outlined, Icons.calendar_month_rounded, 'Calendrier'),
+  static const _destinations = <(IconData, String)>[
+    (Icons.today_outlined, 'Aujourd\'hui'),
+    (Icons.menu_book_outlined, 'Cours'),
+    (Icons.add_circle_outline_rounded, 'Créer'),
+    (Icons.style_outlined, 'Réviser'),
+    (Icons.calendar_month_outlined, 'Calendrier'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 244,
-      decoration: BoxDecoration(
-        color: MnemoColors.surface,
-        border: Border(right: BorderSide(color: MnemoColors.border)),
-      ),
-      child: SafeArea(
-        right: false,
+    return ValueListenableBuilder<bool>(
+      valueListenable: EtatNavigation.reduite,
+      builder: (context, reduite, _) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        width: reduite ? 48 : 240,
+        decoration: BoxDecoration(
+          color: MnemoColors.background,
+          border: Border(right: BorderSide(color: MnemoColors.border)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-              child: Row(
-                children: [
-                  const MnemoMark(size: 32),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Memora Prime',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-              child: Text(
-                'NAVIGATION',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                  color: MnemoColors.textMuted.withValues(alpha: 0.75),
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
             for (var i = 0; i < _destinations.length; i++)
               _ElementBarre(
                 icone: _destinations[i].$1,
-                iconeActive: _destinations[i].$2,
-                libelle: _destinations[i].$3,
+                libelle: _destinations[i].$2,
                 actif: index == i,
+                reduite: reduite,
                 onTap: () => onSelect(i),
               ),
             const Spacer(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Divider(color: MnemoColors.border, height: 1),
             ),
             _ElementBarre(
               icone: Icons.settings_outlined,
-              iconeActive: Icons.settings_rounded,
               libelle: 'Réglages',
               actif: false,
+              reduite: reduite,
               onTap: onSettings,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -204,16 +202,16 @@ class _BarreLaterale extends StatelessWidget {
 class _ElementBarre extends StatefulWidget {
   const _ElementBarre({
     required this.icone,
-    required this.iconeActive,
     required this.libelle,
     required this.actif,
+    required this.reduite,
     required this.onTap,
   });
 
   final IconData icone;
-  final IconData iconeActive;
   final String libelle;
   final bool actif;
+  final bool reduite;
   final VoidCallback onTap;
 
   @override
@@ -225,47 +223,80 @@ class _ElementBarreState extends State<_ElementBarre> {
 
   @override
   Widget build(BuildContext context) {
-    final couleur = widget.actif ? MnemoColors.primary : MnemoColors.textMuted;
-    return MouseRegion(
+    final actif = widget.actif;
+    final couleur = actif ? MnemoColors.primary : MnemoColors.textMuted;
+    final fondActif = MnemoColors.isDark
+        ? const Color(0x14FFFFFF)
+        : const Color(0x0D000000);
+    final fondSurvol = MnemoColors.isDark
+        ? const Color(0x0DFFFFFF)
+        : const Color(0x08000000);
+    final element = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _survol = true),
       onExit: (_) => setState(() => _survol = false),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(11),
+            hoverColor: Colors.transparent,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            borderRadius: BorderRadius.circular(4),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              duration: const Duration(milliseconds: 100),
+              height: 36,
               decoration: BoxDecoration(
-                color: widget.actif
-                    ? MnemoColors.primarySoft
+                color: actif
+                    ? fondActif
                     : _survol
-                    ? MnemoColors.background
+                    ? fondSurvol
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(4),
               ),
-              child: Row(
+              child: Stack(
+                alignment: Alignment.centerLeft,
                 children: [
-                  Icon(
-                    widget.actif ? widget.iconeActive : widget.icone,
-                    size: 20,
-                    color: couleur,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    widget.libelle,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: widget.actif
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                      color: widget.actif
-                          ? MnemoColors.primary
-                          : MnemoColors.text,
+                  if (actif)
+                    Container(
+                      width: 3,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: MnemoColors.primary,
+                        borderRadius: BorderRadius.circular(1.5),
+                      ),
+                    ),
+                  Padding(
+                    padding: EdgeInsets.only(left: widget.reduite ? 0 : 12),
+                    child: Row(
+                      mainAxisAlignment: widget.reduite
+                          ? MainAxisAlignment.center
+                          : MainAxisAlignment.start,
+                      children: [
+                        Icon(widget.icone, size: 18, color: couleur),
+                        if (!widget.reduite) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              widget.libelle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: actif
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: actif
+                                    ? MnemoColors.primary
+                                    : MnemoColors.text,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
                     ),
                   ),
                 ],
@@ -274,6 +305,12 @@ class _ElementBarreState extends State<_ElementBarre> {
           ),
         ),
       ),
+    );
+    if (!widget.reduite) return element;
+    return Tooltip(
+      message: widget.libelle,
+      waitDuration: const Duration(milliseconds: 500),
+      child: element,
     );
   }
 }

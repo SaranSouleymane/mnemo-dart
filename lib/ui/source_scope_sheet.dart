@@ -113,7 +113,9 @@ class _SourceScopeSheetState extends State<_SourceScopeSheet> {
       builder: (context) => Dialog(
         backgroundColor: MnemoColors.background,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 20),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 560),
           child: Column(

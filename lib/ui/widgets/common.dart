@@ -30,7 +30,7 @@ Future<T?> ouvrirFeuille<T>({
         backgroundColor: backgroundColor ?? MnemoColors.surface,
         insetPadding: const EdgeInsets.all(40),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: MnemoColors.border),
         ),
         child: ConstrainedBox(
@@ -104,8 +104,8 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
     final bureau = estBureau(context);
-    final rayon = radius ?? (bureau ? 12 : 22);
-    final marge = padding ?? EdgeInsets.all(bureau ? 14 : 18);
+    final rayon = radius ?? (bureau ? 8 : 22);
+    final marge = padding ?? EdgeInsets.all(bureau ? 12 : 18);
     final decoration = BoxDecoration(
       color: color ?? palette.surface,
       borderRadius: BorderRadius.circular(rayon),
@@ -142,8 +142,9 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: bureau ? 8 : 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -151,7 +152,12 @@ class SectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  title,
+                  style: bureau
+                      ? Theme.of(context).textTheme.headlineSmall
+                      : Theme.of(context).textTheme.titleMedium,
+                ),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -195,11 +201,15 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
     final color = foreground ?? palette.textMuted;
+    final bureau = estBureau(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: bureau ? 8 : 10,
+        vertical: bureau ? 3 : 5,
+      ),
       decoration: BoxDecoration(
         color: background ?? palette.background,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(bureau ? 4 : 9),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -243,11 +253,11 @@ class StatTile extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: bureau ? 12 : 14,
-        vertical: bureau ? 11 : 14,
+        vertical: bureau ? 10 : 14,
       ),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(bureau ? 12 : 18),
+        borderRadius: BorderRadius.circular(bureau ? 8 : 18),
         border: Border.all(color: MnemoColors.border),
       ),
       child: Column(
@@ -292,20 +302,28 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bureau = estBureau(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+        padding: EdgeInsets.symmetric(
+          horizontal: 28,
+          vertical: bureau ? 24 : 36,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: bureau ? 48 : 56,
+              height: bureau ? 48 : 56,
               decoration: BoxDecoration(
                 color: MnemoColors.primarySoft,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: MnemoColors.primary, size: 26),
+              child: Icon(
+                icon,
+                color: MnemoColors.primary,
+                size: bureau ? 22 : 26,
+              ),
             ),
             const SizedBox(height: 16),
             Text(
@@ -341,7 +359,7 @@ class AiDisclaimer extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: palette.background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
         border: Border.all(color: palette.border),
       ),
       child: Row(
@@ -382,7 +400,7 @@ class DemoBanner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: palette.sandSoft,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
         border: Border.all(color: palette.sand.withValues(alpha: 0.6)),
       ),
       child: Row(
@@ -504,7 +522,7 @@ class InlineError extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: palette.dangerSoft,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(estBureau(context) ? 8 : 14),
         border: Border.all(color: palette.danger.withValues(alpha: 0.25)),
       ),
       child: Row(
