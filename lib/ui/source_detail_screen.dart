@@ -30,6 +30,43 @@ class SourceDetailScreen extends StatelessWidget {
     final sets = app.setsForSource(sourceId);
     final hasFile = sourceFileExists(source.filePath);
     final lecture = app.readingFor(sourceId);
+    final bureau = estBureau(context);
+
+    final boutonPrincipal = FilledButton.icon(
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => CreateScreen(initialSource: source)),
+      ),
+      icon: Icon(
+        source.needsPreparation
+            ? Icons.download_outlined
+            : Icons.auto_awesome_outlined,
+        size: bureau ? 16 : 18,
+      ),
+      label: Text(
+        source.needsPreparation ? 'Préparer le cours' : 'Générer un support',
+      ),
+    );
+    final boutonPartage = OutlinedButton(
+      onPressed: () async {
+        try {
+          await ExportService.shareSourceFile(source);
+        } catch (_) {
+          if (context.mounted) {
+            showToast(
+              context,
+              'Export impossible : ce cours n\'a plus de fichier à partager.',
+            );
+          }
+        }
+      },
+      style: bureau
+          ? OutlinedButton.styleFrom(
+              minimumSize: const Size(40, 40),
+              padding: EdgeInsets.zero,
+            )
+          : OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
+      child: const Icon(Icons.ios_share_rounded, size: 19),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -71,106 +108,96 @@ class SourceDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: MnemoColors.primarySoft,
-                  borderRadius: BorderRadius.circular(15),
+      body: colonneBureau(
+        context,
+        ListView(
+          padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 8 : 4, bureau ? 24 : 20, 28),
+          children: [
+            Row(
+              crossAxisAlignment: bureau
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: bureau ? 42 : 48,
+                  height: bureau ? 42 : 48,
+                  decoration: BoxDecoration(
+                    color: MnemoColors.primarySoft,
+                    borderRadius: BorderRadius.circular(bureau ? 11 : 15),
+                  ),
+                  child: Icon(
+                    Icons.description_outlined,
+                    color: MnemoColors.primary,
+                    size: bureau ? 21 : 24,
+                  ),
                 ),
-                child: Icon(Icons.description_outlined, color: MnemoColors.primary),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      source.title,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 24),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Pill(
-                          label: _originLabel(source.origin),
-                          background: MnemoColors.primarySoft,
-                          foreground: MnemoColors.primary,
-                          icon: Icons.upload_file_outlined,
+                SizedBox(width: bureau ? 12 : 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        source.title,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontSize: bureau ? 20 : 24,
                         ),
-                        Pill(label: source.subject),
-                        Pill(
-                          label: source.needsPreparation
-                              ? 'Texte à extraire'
-                              : charsLabel(source.characters),
-                        ),
-                        if (lecture != null && lecture.fraction > 0)
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
                           Pill(
-                            label: lecture.termine
-                                ? 'Cours lu'
-                                : 'Lu à ${lecture.pourcent} %',
-                            background: lecture.termine
-                                ? MnemoColors.primarySoft
-                                : null,
-                            foreground: lecture.termine
-                                ? MnemoColors.primary
-                                : null,
-                            icon: lecture.termine
-                                ? Icons.check_circle_rounded
-                                : Icons.menu_book_rounded,
+                            label: _originLabel(source.origin),
+                            background: MnemoColors.primarySoft,
+                            foreground: MnemoColors.primary,
+                            icon: Icons.upload_file_outlined,
                           ),
-                      ],
-                    ),
-                  ],
+                          Pill(label: source.subject),
+                          Pill(
+                            label: source.needsPreparation
+                                ? 'Texte à extraire'
+                                : charsLabel(source.characters),
+                          ),
+                          if (lecture != null && lecture.fraction > 0)
+                            Pill(
+                              label: lecture.termine
+                                  ? 'Cours lu'
+                                  : 'Lu à ${lecture.pourcent} %',
+                              background: lecture.termine
+                                  ? MnemoColors.primarySoft
+                                  : null,
+                              foreground: lecture.termine
+                                  ? MnemoColors.primary
+                                  : null,
+                              icon: lecture.termine
+                                  ? Icons.check_circle_rounded
+                                  : Icons.menu_book_rounded,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
+                if (bureau) ...[
+                  const SizedBox(width: 16),
+                  boutonPrincipal,
+                  const SizedBox(width: 8),
+                  boutonPartage,
+                ],
+              ],
+            ),
+            if (bureau) const SizedBox(height: 16) else ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(child: boutonPrincipal),
+                  const SizedBox(width: 10),
+                  boutonPartage,
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => CreateScreen(initialSource: source)),
-                  ),
-                  icon: Icon(
-                    source.needsPreparation ? Icons.download_outlined : Icons.auto_awesome_outlined,
-                    size: 18,
-                  ),
-                  label: Text(
-                    source.needsPreparation ? 'Préparer le cours' : 'Générer un support',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: () async {
-                  try {
-                    await ExportService.shareSourceFile(source);
-                  } catch (_) {
-                    if (context.mounted) {
-                      showToast(
-                        context,
-                        'Export impossible : ce cours n\'a plus de fichier à partager.',
-                      );
-                    }
-                  }
-                },
-                style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
-                child: const Icon(Icons.ios_share_rounded, size: 20),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
           AppCard(
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -276,7 +303,8 @@ class SourceDetailScreen extends StatelessWidget {
                   )
                 : _SourceText(text: source.text),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -369,14 +397,15 @@ class _SourceTextState extends State<_SourceText> {
   @override
   Widget build(BuildContext context) {
     if (!_open) {
-      return SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () => setState(() => _open = true),
-          icon: const Icon(Icons.visibility_outlined, size: 18),
-          label: const Text('Afficher le texte du cours'),
-        ),
+      final bouton = OutlinedButton.icon(
+        onPressed: () => setState(() => _open = true),
+        icon: const Icon(Icons.visibility_outlined, size: 18),
+        label: const Text('Afficher le texte du cours'),
       );
+      if (estBureau(context)) {
+        return Align(alignment: Alignment.centerLeft, child: bouton);
+      }
+      return SizedBox(width: double.infinity, child: bouton);
     }
     final full = widget.text.trim();
     final shown = _expanded || full.length <= _limit

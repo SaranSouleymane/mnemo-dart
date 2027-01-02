@@ -193,6 +193,43 @@ class _CreateScreenState extends State<CreateScreen> {
     await app.saveSourceSelection(source, choice.selection?.toList() ?? const []);
   }
 
+  Widget _boutonGenerer(
+    AppState app,
+    SourceDoc? source,
+    bool needsPreparation,
+    bool busy,
+  ) {
+    return FilledButton.icon(
+      onPressed: busy
+          ? null
+          : needsPreparation
+              ? () => _prepare(app, source!)
+              : () => _generate(app, source),
+      icon: busy
+          ? SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: MnemoColors.onPrimary,
+              ),
+            )
+          : Icon(
+              needsPreparation ? Icons.download_outlined : Icons.auto_awesome_outlined,
+              size: 19,
+            ),
+      label: Text(
+        _preparing
+            ? 'Extraction en cours…'
+            : _generating
+                ? 'Génération en cours…'
+                : needsPreparation
+                    ? 'Préparer le cours'
+                    : 'Générer le support',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -209,6 +246,7 @@ class _CreateScreenState extends State<CreateScreen> {
       });
     }
     final busy = _generating || _preparing;
+    final bureau = estBureau(context);
 
     return Scaffold(
       appBar: canPop
@@ -218,8 +256,10 @@ class _CreateScreenState extends State<CreateScreen> {
         bottom: false,
         child: Stack(
           children: [
-            ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            colonneBureau(
+              context,
+              ListView(
+              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 12, bureau ? 24 : 20, 32),
               children: [
                 if (!canPop) ...[
                   Text(
@@ -411,38 +451,15 @@ class _CreateScreenState extends State<CreateScreen> {
                   InlineError(message: _error!),
                 ],
                 const SizedBox(height: 26),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: busy
-                        ? null
-                        : needsPreparation
-                            ? () => _prepare(app, source)
-                            : () => _generate(app, source),
-                    icon: busy
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: MnemoColors.onPrimary,
-                            ),
-                          )
-                        : Icon(
-                            needsPreparation ? Icons.download_outlined : Icons.auto_awesome_outlined,
-                            size: 19,
-                          ),
-                    label: Text(
-                      _preparing
-                          ? 'Extraction en cours…'
-                          : _generating
-                              ? 'Génération en cours…'
-                              : needsPreparation
-                                  ? 'Préparer le cours'
-                                  : 'Générer le support',
-                    ),
+                if (bureau)
+                  Center(
+                    child: _boutonGenerer(app, source, needsPreparation, busy),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: _boutonGenerer(app, source, needsPreparation, busy),
                   ),
-                ),
                 const SizedBox(height: 10),
                 Text(
                   needsPreparation
@@ -465,6 +482,7 @@ class _CreateScreenState extends State<CreateScreen> {
                   ),
                 ],
               ],
+              ),
             ),
             if (busy)
               Positioned.fill(

@@ -79,6 +79,7 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
       );
     }
     final exercise = _exercises[_index];
+    final bureau = estBureau(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -100,10 +101,13 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: bureau ? 860 : double.infinity),
+            child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 4, bureau ? 24 : 20, 0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
@@ -115,7 +119,7 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 20, bureau ? 24 : 20, 12),
                 children: [
                   Row(
                     children: [
@@ -145,7 +149,7 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                     AppCard(
                       color: MnemoColors.primarySoft,
                       borderColor: MnemoColors.primary.withValues(alpha: 0.25),
-                      padding: const EdgeInsets.all(18),
+                      padding: EdgeInsets.all(bureau ? 14 : 18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -179,12 +183,15 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 0, bureau ? 24 : 20, bureau ? 16 : 12),
               child: _revealed
                   ? Row(
+                      mainAxisAlignment: bureau
+                          ? MainAxisAlignment.end
+                          : MainAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
+                        if (bureau) ...[
+                          OutlinedButton(
                             onPressed: () => _grade(false),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: MnemoColors.sandIcon,
@@ -192,25 +199,51 @@ class _ExerciseSessionScreenState extends State<ExerciseSessionScreen> {
                             ),
                             child: const Text('À revoir'),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
+                          const SizedBox(width: 8),
+                          FilledButton(
                             onPressed: () => _grade(true),
                             child: const Text('Compris'),
                           ),
-                        ),
+                        ] else ...[
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => _grade(false),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: MnemoColors.sandIcon,
+                                side: BorderSide(color: MnemoColors.sand),
+                              ),
+                              child: const Text('À revoir'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => _grade(true),
+                              child: const Text('Compris'),
+                            ),
+                          ),
+                        ],
                       ],
                     )
-                  : SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () => setState(() => _revealed = true),
-                        child: const Text('Voir la correction'),
-                      ),
-                    ),
+                  : bureau
+                      ? Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton(
+                            onPressed: () => setState(() => _revealed = true),
+                            child: const Text('Voir la correction'),
+                          ),
+                        )
+                      : SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () => setState(() => _revealed = true),
+                            child: const Text('Voir la correction'),
+                          ),
+                        ),
             ),
           ],
+            ),
+          ),
         ),
       ),
     );
@@ -252,13 +285,16 @@ class _ExerciseResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = total == 0 ? 0.0 : known / total;
+    final bureau = estBureau(context);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded)),
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(
-        child: ListView(
+        child: colonneBureau(
+          context,
+          ListView(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           children: [
             Center(
@@ -293,8 +329,14 @@ class _ExerciseResult extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
             ),
             const SizedBox(height: 28),
-            FilledButton(onPressed: onClose, child: const Text('Revenir au support')),
+            if (bureau)
+              Center(
+                child: FilledButton(onPressed: onClose, child: const Text('Revenir au support')),
+              )
+            else
+              FilledButton(onPressed: onClose, child: const Text('Revenir au support')),
           ],
+        ),
         ),
       ),
     );

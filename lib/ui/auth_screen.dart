@@ -79,6 +79,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final width = MediaQuery.sizeOf(context).width;
+    final bureau = estBureau(context);
     return Scaffold(
       body: Stack(
         children: [
@@ -122,11 +123,11 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 44),
+                      SizedBox(height: bureau ? 26 : 44),
                       Text(
                         'Ton espace\nde révision.',
                         style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                              fontSize: width < 380 ? 34 : 40,
+                              fontSize: bureau ? 32 : (width < 380 ? 34 : 40),
                               height: 1.08,
                             ),
                       ),
@@ -141,10 +142,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 28),
                       Container(
-                        padding: const EdgeInsets.all(22),
+                        padding: EdgeInsets.all(bureau ? 18 : 22),
                         decoration: BoxDecoration(
                           color: MnemoColors.surface,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(bureau ? 14 : 24),
                           border: Border.all(color: MnemoColors.border),
                         ),
                         child: Column(

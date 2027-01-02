@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Une palette complète, déclinée en clair et en sombre.
@@ -146,6 +147,13 @@ MnemoPalette paletteOf(BuildContext context) {
 ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
   MnemoColors.apply(brightness);
   final c = MnemoColors.palette;
+  // Sur bureau, mêmes contrôles mais compacts : pas de boutons ni de champs
+  // de taille mobile étirés sur une grande fenêtre.
+  final bureau =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
   final scheme = ColorScheme.fromSeed(
     seedColor: c.primary,
     brightness: brightness,
@@ -218,7 +226,7 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
       centerTitle: false,
       titleTextStyle: TextStyle(
         fontFamily: 'Manrope',
-        fontSize: 20,
+        fontSize: bureau ? 17 : 20,
         fontWeight: FontWeight.w700,
         color: c.text,
       ),
@@ -228,7 +236,7 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(bureau ? 12 : 22),
         side: BorderSide(color: c.border),
       ),
     ),
@@ -236,22 +244,24 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: c.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      contentPadding: bureau
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+          : const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       hintStyle: TextStyle(color: c.textMuted, fontWeight: FontWeight.w400),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(bureau ? 10 : 16),
         borderSide: BorderSide(color: c.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(bureau ? 10 : 16),
         borderSide: BorderSide(color: c.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(bureau ? 10 : 16),
         borderSide: BorderSide(color: c.primary, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(bureau ? 10 : 16),
         borderSide: BorderSide(color: c.danger),
       ),
     ),
@@ -259,36 +269,45 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
       style: FilledButton.styleFrom(
         backgroundColor: c.primary,
         foregroundColor: c.onPrimary,
-        minimumSize: const Size(0, 54),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(
+        minimumSize: Size(0, bureau ? 40 : 54),
+        padding: bureau
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+            : const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(bureau ? 10 : 16),
+        ),
+        textStyle: TextStyle(
           fontFamily: 'Manrope',
           fontWeight: FontWeight.w700,
-          fontSize: 15,
+          fontSize: bureau ? 13.5 : 15,
         ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: c.text,
-        minimumSize: const Size(0, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        minimumSize: Size(0, bureau ? 40 : 52),
+        padding: bureau
+            ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+            : const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         side: BorderSide(color: c.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(bureau ? 10 : 16),
+        ),
+        textStyle: TextStyle(
           fontFamily: 'Manrope',
           fontWeight: FontWeight.w600,
-          fontSize: 15,
+          fontSize: bureau ? 13.5 : 15,
         ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: c.primary,
-        textStyle: const TextStyle(
+        textStyle: TextStyle(
           fontFamily: 'Manrope',
           fontWeight: FontWeight.w600,
+          fontSize: bureau ? 13 : null,
         ),
       ),
     ),
@@ -296,13 +315,15 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
       backgroundColor: c.surface,
       selectedColor: c.primarySoft,
       side: BorderSide(color: c.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(bureau ? 8 : 12),
+      ),
       // Sans couleur explicite, Flutter laisse le libellé hériter d'un style
       // clair : les filtres deviennent illisibles sur fond blanc.
       labelStyle: TextStyle(
         fontFamily: 'Manrope',
         fontWeight: FontWeight.w600,
-        fontSize: 13,
+        fontSize: bureau ? 12.5 : 13,
         color: WidgetStateColor.resolveWith(
           (states) => states.contains(WidgetState.disabled)
               ? c.textMuted
@@ -311,7 +332,10 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
               : c.text,
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: bureau ? 8 : 10,
+        vertical: bureau ? 6 : 8,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: c.surface,
@@ -339,15 +363,19 @@ ThemeData buildMnemoTheme([Brightness brightness = Brightness.light]) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.text,
       contentTextStyle: TextStyle(fontFamily: 'Manrope', color: c.background),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(bureau ? 10 : 14),
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: c.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(bureau ? 16 : 24),
+      ),
       titleTextStyle: TextStyle(
         fontFamily: 'Manrope',
         fontWeight: FontWeight.w700,
-        fontSize: 20,
+        fontSize: bureau ? 17 : 20,
         color: c.text,
       ),
     ),

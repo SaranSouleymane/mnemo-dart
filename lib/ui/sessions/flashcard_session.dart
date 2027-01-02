@@ -124,6 +124,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     final ref = _queue[_position];
     final card = _resolve(app, set, ref) ?? ref.card;
     final progress = _position / _queue.length;
+    final bureau = estBureau(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -150,10 +151,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: bureau ? 860 : double.infinity),
+            child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 4, bureau ? 24 : 20, 0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
@@ -165,7 +169,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 20, bureau ? 24 : 20, 12),
                 child: GestureDetector(
                   onTap: () => setState(() => _flipped = !_flipped),
                   child: AnimatedSwitcher(
@@ -183,10 +187,10 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                     child: Container(
                       key: ValueKey('${card.id}-$_flipped'),
                       width: double.infinity,
-                      padding: const EdgeInsets.all(26),
+                      padding: EdgeInsets.all(bureau ? 20 : 26),
                       decoration: BoxDecoration(
                         color: MnemoColors.surface,
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(bureau ? 14 : 26),
                         border: Border.all(
                           color: _flipped
                               ? MnemoColors.primary.withValues(alpha: 0.35)
@@ -293,55 +297,70 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             ),
             if (_flipped)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Row(
-                  children: [
-                    _GradeButton(
-                      grade: ReviewGrade.again,
-                      interval: SrsScheduler.preview(card, ReviewGrade.again),
-                      color: MnemoColors.danger,
-                      background: MnemoColors.dangerSoft,
-                      onTap: _busy ? null : () => _grade(ReviewGrade.again),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 0, bureau ? 24 : 20, bureau ? 16 : 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: bureau ? 560 : double.infinity),
+                    child: Row(
+                      children: [
+                        _GradeButton(
+                          grade: ReviewGrade.again,
+                          interval: SrsScheduler.preview(card, ReviewGrade.again),
+                          color: MnemoColors.danger,
+                          background: MnemoColors.dangerSoft,
+                          onTap: _busy ? null : () => _grade(ReviewGrade.again),
+                        ),
+                        const SizedBox(width: 8),
+                        _GradeButton(
+                          grade: ReviewGrade.hard,
+                          interval: SrsScheduler.preview(card, ReviewGrade.hard),
+                          color: MnemoColors.sandIcon,
+                          background: MnemoColors.sandSoft,
+                          onTap: _busy ? null : () => _grade(ReviewGrade.hard),
+                        ),
+                        const SizedBox(width: 8),
+                        _GradeButton(
+                          grade: ReviewGrade.good,
+                          interval: SrsScheduler.preview(card, ReviewGrade.good),
+                          color: MnemoColors.primary,
+                          background: MnemoColors.primarySoft,
+                          onTap: _busy ? null : () => _grade(ReviewGrade.good),
+                        ),
+                        const SizedBox(width: 8),
+                        _GradeButton(
+                          grade: ReviewGrade.easy,
+                          interval: SrsScheduler.preview(card, ReviewGrade.easy),
+                          color: MnemoColors.onPrimary,
+                          background: MnemoColors.primary,
+                          onTap: _busy ? null : () => _grade(ReviewGrade.easy),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    _GradeButton(
-                      grade: ReviewGrade.hard,
-                      interval: SrsScheduler.preview(card, ReviewGrade.hard),
-                      color: MnemoColors.sandIcon,
-                      background: MnemoColors.sandSoft,
-                      onTap: _busy ? null : () => _grade(ReviewGrade.hard),
-                    ),
-                    const SizedBox(width: 8),
-                    _GradeButton(
-                      grade: ReviewGrade.good,
-                      interval: SrsScheduler.preview(card, ReviewGrade.good),
-                      color: MnemoColors.primary,
-                      background: MnemoColors.primarySoft,
-                      onTap: _busy ? null : () => _grade(ReviewGrade.good),
-                    ),
-                    const SizedBox(width: 8),
-                    _GradeButton(
-                      grade: ReviewGrade.easy,
-                      interval: SrsScheduler.preview(card, ReviewGrade.easy),
-                      color: MnemoColors.onPrimary,
-                      background: MnemoColors.primary,
-                      onTap: _busy ? null : () => _grade(ReviewGrade.easy),
-                    ),
-                  ],
+                  ),
                 ),
               )
             else
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => setState(() => _flipped = true),
-                    child: const Text('Afficher la réponse'),
-                  ),
-                ),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 0, bureau ? 24 : 20, bureau ? 16 : 12),
+                child: bureau
+                    ? Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton(
+                          onPressed: () => setState(() => _flipped = true),
+                          child: const Text('Afficher la réponse'),
+                        ),
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () => setState(() => _flipped = true),
+                          child: const Text('Afficher la réponse'),
+                        ),
+                      ),
               ),
           ],
+            ),
+          ),
         ),
       ),
     );
@@ -474,6 +493,7 @@ class _SummaryScreen extends StatelessWidget {
         (counts[ReviewGrade.good] ?? 0) + (counts[ReviewGrade.easy] ?? 0);
     final total = counts.values.fold(0, (sum, value) => sum + value);
     final success = total == 0 ? 0 : ((total - again) / total * 100).round();
+    final bureau = estBureau(context);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -483,7 +503,9 @@ class _SummaryScreen extends StatelessWidget {
         title: Text(set.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(
-        child: ListView(
+        child: colonneBureau(
+          context,
+          ListView(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
           children: [
             Center(
@@ -569,11 +591,20 @@ class _SummaryScreen extends StatelessWidget {
               ),
               const SizedBox(height: 18),
             ],
-            FilledButton(
-              onPressed: onClose,
-              child: const Text('Revenir au support'),
-            ),
+            if (bureau)
+              Center(
+                child: FilledButton(
+                  onPressed: onClose,
+                  child: const Text('Revenir au support'),
+                ),
+              )
+            else
+              FilledButton(
+                onPressed: onClose,
+                child: const Text('Revenir au support'),
+              ),
           ],
+        ),
         ),
       ),
     );

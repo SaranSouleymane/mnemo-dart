@@ -162,8 +162,10 @@ class _SetScreenState extends State<SetScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      body: colonneBureau(
+        context,
+        ListView(
+        padding: EdgeInsets.fromLTRB(estBureau(context) ? 24 : 20, 4, estBureau(context) ? 24 : 20, 28),
         children: [
           if (set.demo)
             const Padding(
@@ -193,9 +195,10 @@ class _SetScreenState extends State<SetScreen> {
           const SizedBox(height: 12),
           Text(
             set.title,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontSize: 25, height: 1.2),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontSize: estBureau(context) ? 21 : 25,
+              height: 1.2,
+            ),
           ),
           const SizedBox(height: 16),
           if (set.kind == StudyKind.quiz && set.attempts.isNotEmpty) ...[
@@ -267,6 +270,7 @@ class _SetScreenState extends State<SetScreen> {
           const SizedBox(height: 26),
           SetContent(set: set),
         ],
+        ),
       ),
     );
   }
@@ -400,25 +404,63 @@ class _SetActions extends StatelessWidget {
         ? null
         : restoreQuizState(progress, set.questions);
     final quizResume = quizState != null && quizState.usable;
+    final bureau = estBureau(context);
+    final boutonCartes = FilledButton.icon(
+      onPressed: () async {
+        await openFlashcardsSession(context, set, allCards: due == 0);
+        onRetour?.call();
+      },
+      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+      label: Text(
+        flashResume
+            ? 'Reprendre (${flashRestored.position}/${flashRestored.cardIds.length})'
+            : due > 0
+            ? 'Réviser $due carte${due > 1 ? 's' : ''}'
+            : 'Réviser les ${set.cards.length} cartes',
+      ),
+    );
+    final boutonQcm = FilledButton.icon(
+      onPressed: () async {
+        await openQuizSession(context, set);
+        onRetour?.call();
+      },
+      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+      label: Text(
+        quizResume
+            ? 'Reprendre le QCM · question ${quizState.index + 1}'
+            : 'Commencer le QCM · ${set.questions.length} questions',
+      ),
+    );
+    final boutonExercices = FilledButton.icon(
+      onPressed: () async {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ExerciseSessionScreen(setId: set.id),
+          ),
+        );
+        onRetour?.call();
+      },
+      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+      label: Text('Faire les ${set.exercises.length} exercices'),
+    );
+    final boutonPdf = OutlinedButton.icon(
+      onPressed: () async {
+        try {
+          await ExportService.shareStudySetPdf(set);
+        } catch (_) {
+          if (context.mounted) showToast(context, 'Export PDF impossible.');
+        }
+      },
+      icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
+      label: const Text('Exporter en PDF'),
+    );
+    Widget compact(Widget bouton) => bureau
+        ? Align(alignment: Alignment.centerLeft, child: bouton)
+        : SizedBox(width: double.infinity, child: bouton);
     return switch (set.kind) {
       StudyKind.flashcards => Row(
         children: [
-          Expanded(
-            child: FilledButton.icon(
-              onPressed: () async {
-                await openFlashcardsSession(context, set, allCards: due == 0);
-                onRetour?.call();
-              },
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              label: Text(
-                flashResume
-                    ? 'Reprendre (${flashRestored.position}/${flashRestored.cardIds.length})'
-                    : due > 0
-                    ? 'Réviser $due carte${due > 1 ? 's' : ''}'
-                    : 'Réviser les ${set.cards.length} cartes',
-              ),
-            ),
-          ),
+          if (bureau) boutonCartes else Expanded(child: boutonCartes),
           if (due > 0 && due < set.cards.length) ...[
             const SizedBox(width: 10),
             OutlinedButton(
@@ -426,56 +468,17 @@ class _SetActions extends StatelessWidget {
                 await openFlashcardsSession(context, set, allCards: true);
                 onRetour?.call();
               },
-              style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: bureau ? const Size(40, 40) : const Size(52, 54),
+              ),
               child: const Icon(Icons.all_inclusive_rounded, size: 20),
             ),
           ],
         ],
       ),
-      StudyKind.quiz => SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: () async {
-            await openQuizSession(context, set);
-            onRetour?.call();
-          },
-          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-          label: Text(
-            quizResume
-                ? 'Reprendre le QCM · question ${quizState.index + 1}'
-                : 'Commencer le QCM · ${set.questions.length} questions',
-          ),
-        ),
-      ),
-      StudyKind.exercises => SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ExerciseSessionScreen(setId: set.id),
-              ),
-            );
-            onRetour?.call();
-          },
-          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-          label: Text('Faire les ${set.exercises.length} exercices'),
-        ),
-      ),
-      _ => SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () async {
-            try {
-              await ExportService.shareStudySetPdf(set);
-            } catch (_) {
-              if (context.mounted) showToast(context, 'Export PDF impossible.');
-            }
-          },
-          icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
-          label: const Text('Exporter en PDF'),
-        ),
-      ),
+      StudyKind.quiz => compact(boutonQcm),
+      StudyKind.exercises => compact(boutonExercices),
+      _ => compact(boutonPdf),
     };
   }
 }

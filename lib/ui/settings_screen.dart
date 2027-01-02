@@ -47,8 +47,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Réglages')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+      body: colonneBureau(
+        context,
+        ListView(
+        padding: EdgeInsets.fromLTRB(
+          estBureau(context) ? 24 : 20,
+          4,
+          estBureau(context) ? 24 : 20,
+          32,
+        ),
         children: [
           const SectionHeader(title: 'Serveur'),
           AppCard(
@@ -389,6 +396,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

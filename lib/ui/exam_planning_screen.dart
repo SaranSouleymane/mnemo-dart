@@ -37,6 +37,18 @@ class ExamPlanningScreen extends StatelessWidget {
     );
     final debut = exam.debut;
     final fin = exam.date;
+    final bureau = estBureau(context);
+
+    final boutonModifier = OutlinedButton.icon(
+      onPressed: () => Navigator.of(context).pop(false),
+      icon: const Icon(Icons.edit_outlined, size: 18),
+      label: const Text('Modifier'),
+    );
+    final boutonValider = FilledButton.icon(
+      onPressed: () => Navigator.of(context).pop(true),
+      icon: const Icon(Icons.check_rounded, size: 19),
+      label: const Text('Valider'),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -44,8 +56,10 @@ class ExamPlanningScreen extends StatelessWidget {
       ),
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        child: colonneBureau(
+          context,
+          ListView(
+          padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 8 : 4, bureau ? 24 : 20, 32),
           children: [
             _entete(
               context,
@@ -86,6 +100,7 @@ class ExamPlanningScreen extends StatelessWidget {
               ..._listeSessions(context, sessions),
           ],
         ),
+        ),
       ),
       bottomNavigationBar: apercu
           ? SafeArea(
@@ -93,27 +108,20 @@ class ExamPlanningScreen extends StatelessWidget {
               child: Center(
                 heightFactor: 1,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
+                  constraints: const BoxConstraints(maxWidth: 1040),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 8, bureau ? 24 : 20, bureau ? 16 : 12),
                     child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).pop(false),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Modifier'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () => Navigator.of(context).pop(true),
-                            icon: const Icon(Icons.check_rounded, size: 19),
-                            label: const Text('Valider'),
-                          ),
-                        ),
-                      ],
+                      mainAxisAlignment: bureau
+                          ? MainAxisAlignment.end
+                          : MainAxisAlignment.start,
+                      children: bureau
+                          ? [boutonModifier, const SizedBox(width: 8), boutonValider]
+                          : [
+                              Expanded(child: boutonModifier),
+                              const SizedBox(width: 10),
+                              Expanded(child: boutonValider),
+                            ],
                     ),
                   ),
                 ),
@@ -324,6 +332,31 @@ class ExamPlanningScreen extends StatelessWidget {
         .where((session) => session.date == iso && session.coursActifs.isNotEmpty)
         .toList();
     final estJourExamen = isSameDay(exam.date, jour ?? exam.date);
+    if (estBureau(context)) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: MnemoColors.surface,
+          insetPadding: const EdgeInsets.all(40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: MnemoColors.border),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 620),
+            child: _contenuJour(
+              dialogContext,
+              context,
+              jour: jour,
+              iso: iso,
+              sessions: sessions,
+              estJourExamen: estJourExamen,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -334,83 +367,101 @@ class ExamPlanningScreen extends StatelessWidget {
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: _contenuJour(
+            sheetContext,
+            context,
+            jour: jour,
+            iso: iso,
+            sessions: sessions,
+            estJourExamen: estJourExamen,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _contenuJour(
+    BuildContext ctx,
+    BuildContext hostContext, {
+    required DateTime? jour,
+    required String iso,
+    required List<SessionRevision> sessions,
+    required bool estJourExamen,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            jour == null ? iso : capitalize(fullDate(jour)),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            estJourExamen
-                                ? 'Jour de l\'examen · ${exam.title}'
-                                : exam.title,
-                            style: Theme.of(
-                              sheetContext,
-                            ).textTheme.bodySmall?.copyWith(fontSize: 12),
-                          ),
-                        ],
+                    Text(
+                      jour == null ? iso : capitalize(fullDate(jour)),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      icon: const Icon(Icons.close_rounded),
+                    const SizedBox(height: 2),
+                    Text(
+                      estJourExamen
+                          ? 'Jour de l\'examen · ${exam.title}'
+                          : exam.title,
+                      style: Theme.of(
+                        ctx,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 12),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                if (sessions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      estJourExamen
-                          ? 'C\'est le jour de l\'examen : aucune session de révision prévue.'
-                          : 'Aucune session prévue ce jour-là.',
-                      style: Theme.of(
-                        sheetContext,
-                      ).textTheme.bodySmall?.copyWith(height: 1.5),
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          for (final session in sessions) ...[
-                            ExamSessionCard(
-                              exam: exam,
-                              session: session,
-                              showExam: false,
-                              onOpenCourse: apercu
-                                  ? null
-                                  : (sourceId) {
-                                      Navigator.of(sheetContext).pop();
-                                      _ouvrirCours(context, sourceId);
-                                    },
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 8),
+          if (sessions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                estJourExamen
+                    ? 'C\'est le jour de l\'examen : aucune session de révision prévue.'
+                    : 'Aucune session prévue ce jour-là.',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.bodySmall?.copyWith(height: 1.5),
+              ),
+            )
+          else
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final session in sessions) ...[
+                      ExamSessionCard(
+                        exam: exam,
+                        session: session,
+                        showExam: false,
+                        onOpenCourse: apercu
+                            ? null
+                            : (sourceId) {
+                                Navigator.of(ctx).pop();
+                                _ouvrirCours(hostContext, sourceId);
+                              },
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

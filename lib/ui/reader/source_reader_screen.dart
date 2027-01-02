@@ -309,7 +309,9 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
     final nombre = set.cards.length;
     final choix = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) {
+        final bureau = estBureau(ctx);
+        return AlertDialog(
         title: const Text('Paquet de flashcards existant'),
         content: SingleChildScrollView(
           child: Column(
@@ -331,7 +333,7 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
                       : () => Navigator.pop(ctx, paquet.id),
                   style: OutlinedButton.styleFrom(
                     alignment: Alignment.centerLeft,
-                    minimumSize: const Size(double.infinity, 48),
+                    minimumSize: Size(bureau ? 0 : double.infinity, bureau ? 36 : 48),
                   ),
                   child: Text(
                     '${paquet.title} · ${paquet.cards.length} / $maxCartesParPaquet cartes'
@@ -355,7 +357,8 @@ class _SourceReaderScreenState extends State<SourceReaderScreen> {
             child: const Text('Créer un nouveau paquet'),
           ),
         ],
-      ),
+      );
+      },
     );
     if (!mounted || choix == null) return;
     if (choix == 'nouveau') {
@@ -710,9 +713,12 @@ class _TextDocumentViewState extends State<_TextDocumentView> {
   Widget build(BuildContext context) {
     final document = widget.document;
     final notice = widget.notice;
-    return ListView(
+    final bureau = estBureau(context);
+    return colonneBureau(
+      context,
+      ListView(
       controller: _controller,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 16 : 8, bureau ? 24 : 20, 32),
       children: [
         if (notice != null) _Notice(text: notice),
         for (final block in document.blocks) _BlockView(block: block),
@@ -746,6 +752,7 @@ class _TextDocumentViewState extends State<_TextDocumentView> {
             ),
         ],
       ],
+      ),
     );
   }
 }
@@ -919,14 +926,17 @@ class _SlideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+    final bureau = estBureau(context);
+    return colonneBureau(
+      context,
+      ListView(
+      padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 10, bureau ? 24 : 20, 20),
       children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(bureau ? 16 : 20),
           decoration: BoxDecoration(
             color: MnemoColors.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(bureau ? 12 : 18),
             border: Border.all(color: MnemoColors.border),
           ),
           child: Column(
@@ -1003,6 +1013,7 @@ class _SlideCard extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

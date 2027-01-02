@@ -99,6 +99,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     }
     final question = _questions[_index];
     final isMultiple = question.type == 'multiple';
+    final bureau = estBureau(context);
 
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
@@ -126,10 +127,13 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
           ],
         ),
         body: SafeArea(
-          child: Column(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: bureau ? 860 : double.infinity),
+              child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 4, bureau ? 24 : 20, 0),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
@@ -141,7 +145,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                  padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 20, bureau ? 24 : 20, 12),
                   children: [
                     Row(
                       children: [
@@ -238,26 +242,46 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _validated
-                        ? _next
-                        : (_selected.isEmpty
-                              ? null
-                              : () => _validate(question)),
-                    child: Text(
-                      _validated
-                          ? (_index == _questions.length - 1
-                                ? 'Voir le résultat'
-                                : 'Question suivante')
-                          : 'Valider',
-                    ),
-                  ),
-                ),
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 0, bureau ? 24 : 20, bureau ? 16 : 12),
+                child: bureau
+                    ? Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton(
+                          onPressed: _validated
+                              ? _next
+                              : (_selected.isEmpty
+                                    ? null
+                                    : () => _validate(question)),
+                          child: Text(
+                            _validated
+                                ? (_index == _questions.length - 1
+                                      ? 'Voir le résultat'
+                                      : 'Question suivante')
+                                : 'Valider',
+                          ),
+                        ),
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: _validated
+                              ? _next
+                              : (_selected.isEmpty
+                                    ? null
+                                    : () => _validate(question)),
+                          child: Text(
+                            _validated
+                                ? (_index == _questions.length - 1
+                                      ? 'Voir le résultat'
+                                      : 'Question suivante')
+                                : 'Valider',
+                          ),
+                        ),
+                      ),
               ),
             ],
+              ),
+            ),
           ),
         ),
       ),
@@ -515,6 +539,7 @@ class _ResultScreen extends StatelessWidget {
         : percent >= 50
         ? 'Les bases sont là. Revois les points manqués.'
         : 'Relis la fiche du cours avant de refaire ce QCM.';
+    final bureau = estBureau(context);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -524,7 +549,9 @@ class _ResultScreen extends StatelessWidget {
         title: Text(set.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(
-        child: ListView(
+        child: colonneBureau(
+          context,
+          ListView(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           children: [
             Center(
@@ -570,16 +597,34 @@ class _ResultScreen extends StatelessWidget {
               ).textTheme.bodySmall?.copyWith(height: 1.5),
             ),
             const SizedBox(height: 28),
-            FilledButton(
-              onPressed: onClose,
-              child: const Text('Revenir au support'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: onRestart,
-              child: const Text('Recommencer le QCM'),
-            ),
+            if (bureau) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: onRestart,
+                    child: const Text('Recommencer le QCM'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: onClose,
+                    child: const Text('Revenir au support'),
+                  ),
+                ],
+              ),
+            ] else ...[
+              FilledButton(
+                onPressed: onClose,
+                child: const Text('Revenir au support'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: onRestart,
+                child: const Text('Recommencer le QCM'),
+              ),
+            ],
           ],
+        ),
         ),
       ),
     );

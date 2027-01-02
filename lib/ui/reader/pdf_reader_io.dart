@@ -288,9 +288,8 @@ class _LocalPdfViewState extends State<LocalPdfView> {
   Future<void> _choisirCouleur(String type) async {
     final actuelle =
         type == 'highlight' ? _couleurSurbrillance : _couleurSoulignement;
-    final choix = await showModalBottomSheet<String>(
+    final choix = await ouvrirFeuille<String>(
       context: context,
-      showDragHandle: true,
       backgroundColor: MnemoColors.surface,
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -568,7 +567,13 @@ class _LocalPdfViewState extends State<LocalPdfView> {
     );
   }
 
-  Widget _barreSelection() => Container(
+  Widget _barreSelection() => Align(
+        alignment: Alignment.center,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: estBureau(context) ? 560 : double.infinity,
+          ),
+          child: Container(
         margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         decoration: BoxDecoration(
@@ -635,6 +640,8 @@ class _LocalPdfViewState extends State<LocalPdfView> {
               ],
             ),
           ],
+        ),
+          ),
         ),
       );
 

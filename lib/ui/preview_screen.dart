@@ -34,6 +34,8 @@ class _PreviewScreenState extends State<PreviewScreen> {
       _ => 'Support complet',
     };
 
+    final bureau = estBureau(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Aperçu'),
@@ -51,9 +53,11 @@ class _PreviewScreenState extends State<PreviewScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        children: [
+      body: colonneBureau(
+        context,
+        ListView(
+          padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 12 : 4, bureau ? 24 : 20, 24),
+          children: [
           if (set.demo)
             const Padding(
               padding: EdgeInsets.only(bottom: 14),
@@ -78,7 +82,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Text(set.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 24)),
+          Text(set.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: bureau ? 20 : 24)),
           const SizedBox(height: 4),
           Text(
             set.subject,
@@ -86,30 +90,56 @@ class _PreviewScreenState extends State<PreviewScreen> {
           ),
           const SizedBox(height: 20),
           SetContent(set: set),
-        ],
+          ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           decoration: BoxDecoration(
             color: MnemoColors.surface,
             border: Border(top: BorderSide(color: MnemoColors.border)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: _saved ? () => _openSet(context) : _save,
-                  child: Text(_saved ? 'Ouvrir le support' : 'Enregistrer'),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: bureau ? 860 : double.infinity),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 12, bureau ? 24 : 20, bureau ? 16 : 12),
+                child: Row(
+                  mainAxisAlignment: bureau ? MainAxisAlignment.end : MainAxisAlignment.start,
+                  children: [
+                    if (bureau) ...[
+                      OutlinedButton(
+                        onPressed: () => _shareJson(context),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(40, 40),
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: const Icon(Icons.ios_share_rounded, size: 19),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _saved ? () => _openSet(context) : _save,
+                        child: Text(_saved ? 'Ouvrir le support' : 'Enregistrer'),
+                      ),
+                    ] else ...[
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _saved ? () => _openSet(context) : _save,
+                          child: Text(_saved ? 'Ouvrir le support' : 'Enregistrer'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton(
+                        onPressed: () => _shareJson(context),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
+                        child: const Icon(Icons.ios_share_rounded, size: 19),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: () => _shareJson(context),
-                style: OutlinedButton.styleFrom(minimumSize: const Size(52, 54)),
-                child: const Icon(Icons.ios_share_rounded, size: 19),
-              ),
-            ],
+            ),
           ),
         ),
       ),

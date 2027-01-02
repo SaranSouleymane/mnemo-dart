@@ -460,6 +460,40 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final bureau = estBureau(context);
+    final largeur = bureau ? 920.0 : 760.0;
+    final precedent = _etape > 1
+        ? OutlinedButton.icon(
+            onPressed: _enregistrement ? null : _precedent,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Précédent'),
+          )
+        : OutlinedButton(
+            onPressed: _enregistrement
+                ? null
+                : () => Navigator.of(context).pop(),
+            child: const Text('Annuler'),
+          );
+    final suivant = _etape < 3
+        ? FilledButton.icon(
+            onPressed: () => _suivant(app),
+            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            label: const Text('Suivant'),
+          )
+        : FilledButton.icon(
+            onPressed: _enregistrement ? null : () => _valider(app),
+            icon: _enregistrement
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: MnemoColors.onPrimary,
+                    ),
+                  )
+                : const Icon(Icons.check_rounded, size: 19),
+            label: Text(_edition ? 'Enregistrer' : 'Valider'),
+          );
     return Scaffold(
       appBar: AppBar(
         title: Text(_edition ? 'Modifier l\'examen' : 'Nouvel examen'),
@@ -468,16 +502,16 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         bottom: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: BoxConstraints(maxWidth: largeur),
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                  padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 8 : 6, bureau ? 24 : 20, 0),
                   child: _stepper(),
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                    padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 10, bureau ? 24 : 20, 24),
                     child: switch (_etape) {
                       1 => _etape1(),
                       2 => _etape2(app),
@@ -494,49 +528,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: BoxConstraints(maxWidth: largeur),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 8, bureau ? 24 : 20, bureau ? 16 : 12),
               child: Row(
-                children: [
-                  Expanded(
-                    child: _etape > 1
-                        ? OutlinedButton.icon(
-                            onPressed: _enregistrement ? null : _precedent,
-                            icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                            label: const Text('Précédent'),
-                          )
-                        : OutlinedButton(
-                            onPressed: _enregistrement
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            child: const Text('Annuler'),
-                          ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _etape < 3
-                        ? FilledButton.icon(
-                            onPressed: () => _suivant(app),
-                            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                            label: const Text('Suivant'),
-                          )
-                        : FilledButton.icon(
-                            onPressed: _enregistrement ? null : () => _valider(app),
-                            icon: _enregistrement
-                                ? SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: MnemoColors.onPrimary,
-                                    ),
-                                  )
-                                : const Icon(Icons.check_rounded, size: 19),
-                            label: Text(_edition ? 'Enregistrer' : 'Valider'),
-                          ),
-                  ),
-                ],
+                mainAxisAlignment: bureau
+                    ? MainAxisAlignment.end
+                    : MainAxisAlignment.start,
+                children: bureau
+                    ? [precedent, const SizedBox(width: 8), suivant]
+                    : [
+                        Expanded(child: precedent),
+                        const SizedBox(width: 10),
+                        Expanded(child: suivant),
+                      ],
               ),
             ),
           ),

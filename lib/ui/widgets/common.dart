@@ -69,42 +69,58 @@ class MnemoMark extends StatelessWidget {
   }
 }
 
+/// Centre et borne la colonne de travail sur bureau : les écrans poussés
+/// (détail d'un cours, examens, révision, aperçus) gardent une largeur lisible
+/// au lieu de s'étirer sur toute la fenêtre. Sans effet sur mobile.
+Widget colonneBureau(BuildContext context, Widget child, {double max = 1040}) {
+  if (!estBureau(context)) return child;
+  return Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: max),
+      child: child,
+    ),
+  );
+}
+
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding,
     this.color,
-    this.radius = 22,
+    this.radius,
     this.onTap,
     this.borderColor,
   });
 
   final Widget child;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
   final Color? color;
-  final double radius;
+  final double? radius;
   final VoidCallback? onTap;
   final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final palette = paletteOf(context);
+    final bureau = estBureau(context);
+    final rayon = radius ?? (bureau ? 12 : 22);
+    final marge = padding ?? EdgeInsets.all(bureau ? 14 : 18);
     final decoration = BoxDecoration(
       color: color ?? palette.surface,
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(rayon),
       border: Border.all(color: borderColor ?? palette.border),
     );
     if (onTap == null) {
-      return Container(padding: padding, decoration: decoration, child: child);
+      return Container(padding: marge, decoration: decoration, child: child);
     }
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(radius),
-        child: Ink(padding: padding, decoration: decoration, child: child),
+        borderRadius: BorderRadius.circular(rayon),
+        child: Ink(padding: marge, decoration: decoration, child: child),
       ),
     );
   }
@@ -223,11 +239,15 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accentColor = accent ?? MnemoColors.primary;
+    final bureau = estBureau(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: bureau ? 12 : 14,
+        vertical: bureau ? 11 : 14,
+      ),
       decoration: BoxDecoration(
         color: MnemoColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(bureau ? 12 : 18),
         border: Border.all(color: MnemoColors.border),
       ),
       child: Column(
