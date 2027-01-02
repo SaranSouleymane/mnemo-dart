@@ -247,245 +247,83 @@ class _CreateScreenState extends State<CreateScreen> {
     }
     final busy = _generating || _preparing;
     final bureau = estBureau(context);
+    final entete = <Widget>[
+      if (!canPop) ...[
+        Text(
+          'Créer',
+          style: Theme.of(context).textTheme.displaySmall?.copyWith(
+            fontSize: bureau ? 28 : 32,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          'Transforme un cours ou une idée en support de révision',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
+        ),
+        SizedBox(height: bureau ? 16 : 20),
+      ],
+    ];
+    final sourcePart = _partieSource(app, source, needsPreparation, parts);
+    final formatPart = _partieFormat(app, source, needsPreparation, busy);
 
     return Scaffold(
       appBar: canPop
           ? AppBar(title: const Text('Créer un support'))
           : null,
+      bottomNavigationBar: bureau
+          ? _barreAction(app, source, needsPreparation, busy)
+          : null,
       body: SafeArea(
         bottom: false,
         child: Stack(
           children: [
-            colonneBureau(
-              context,
-              ListView(
-              padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 12, bureau ? 24 : 20, 32),
-              children: [
-                if (!canPop) ...[
-                  Text(
-                    'Créer',
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontSize: bureau ? 28 : 32,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Transforme un cours ou une idée en support de révision',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: MnemoColors.textMuted),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-                if (app.sources.isNotEmpty) ...[
-                  _ModeSelector(
-                    fromCourse: _fromCourse,
-                    onChanged: (value) => setState(() {
-                      _fromCourse = value;
-                      if (value && _sourceId == null && app.sources.isNotEmpty) {
-                        _sourceId = app.sources.first.id;
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                if (_fromCourse && app.sources.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _sourceId ?? app.sources.first.id,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Cours source',
-                      prefixIcon: Icon(Icons.menu_book_outlined, size: 20),
-                    ),
-                    items: [
-                      for (final item in app.sources)
-                        DropdownMenuItem(
-                          value: item.id,
-                          child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _sourceId = value;
-                      final selected = _selectedSource(app);
-                      if (selected != null) _subject.text = selected.subject;
-                    }),
-                  ),
-                  if (source != null) ...[
-                    const SizedBox(height: 10),
+            if (bureau)
+              colonneBureau(
+                context,
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                  children: [
+                    ...entete,
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Pill(label: source.subject, background: MnemoColors.primarySoft, foreground: MnemoColors.primary),
-                        const SizedBox(width: 8),
-                        Text(charsLabel(source.characters), style: Theme.of(context).textTheme.bodySmall),
+                        Expanded(
+                          flex: 5,
+                          child: _Panneau(
+                            icon: Icons.menu_book_outlined,
+                            titre: 'Source',
+                            sousTitre: 'Le cours ou le sujet qui sert de base',
+                            children: sourcePart,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 6,
+                          child: _Panneau(
+                            icon: Icons.auto_awesome_outlined,
+                            titre: 'Support',
+                            sousTitre: 'Ce que tu veux obtenir',
+                            children: formatPart,
+                          ),
+                        ),
                       ],
                     ),
-                    if (needsPreparation) ...[
-                      const SizedBox(height: 12),
-                      _PreparationNote(),
-                    ] else if (_loadingPartsFor == source.id) ...[
-                      const SizedBox(height: 12),
-                      const _ScopeLoading(),
-                    ] else if (parts != null && parts.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      _ScopeCard(
-                        source: source,
-                        parts: parts,
-                        selection: _selection,
-                        onChoose: () => _openScope(app, source, parts),
-                      ),
-                    ],
                   ],
-                ] else ...[
-                  TextField(
-                    controller: _topic,
-                    minLines: 1,
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Sujet à étudier',
-                      hintText: 'Ex. : Physiologie rénale — clairance de la créatinine',
-                      prefixIcon: Icon(Icons.lightbulb_outline_rounded, size: 20),
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _subject,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Matière',
-                    hintText: 'Ex. : Néphrologie',
-                    prefixIcon: Icon(Icons.local_hospital_outlined, size: 20),
-                  ),
                 ),
-                const SizedBox(height: 26),
-                const SectionHeader(
-                  title: 'Format',
-                  subtitle: 'Choisis ce que tu veux obtenir',
-                ),
-                SizedBox(
-                  height: 124,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: StudyKind.values.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final kind = StudyKind.values[index];
-                      return _KindCard(
-                        kind: kind,
-                        selected: _kind == kind,
-                        onTap: () => setState(() {
-                          _kind = kind;
-                          if (kind == StudyKind.flashcards && _count < 6) _count = 10;
-                        }),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const SectionHeader(title: 'Niveau', subtitle: 'La difficulté des questions et du vocabulaire'),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'facile', label: Text('Facile')),
-                    ButtonSegment(value: 'moyen', label: Text('Moyen')),
-                    ButtonSegment(value: 'difficile', label: Text('Difficile')),
+              )
+            else
+              colonneBureau(
+                context,
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                  children: [
+                    ...entete,
+                    ...sourcePart,
+                    const SizedBox(height: 26),
+                    ...formatPart,
                   ],
-                  selected: {_difficulty},
-                  onSelectionChanged: (value) => setState(() => _difficulty = value.first),
-                  showSelectedIcon: false,
-                  style: SegmentedButton.styleFrom(
-                    backgroundColor: MnemoColors.surface,
-                    selectedBackgroundColor: MnemoColors.primarySoft,
-                    selectedForegroundColor: MnemoColors.primary,
-                    side: BorderSide(color: MnemoColors.border),
-                  ),
                 ),
-                if (_kind == StudyKind.flashcards || _kind == StudyKind.quiz || _kind == StudyKind.exercises) ...[
-                  const SizedBox(height: 24),
-                  SectionHeader(
-                    title: 'Quantité',
-                    subtitle: _kind == StudyKind.flashcards
-                        ? '$_count flashcards'
-                        : _kind == StudyKind.quiz
-                            ? '$_count questions'
-                            : '$_count exercices',
-                  ),
-                  Slider(
-                    value: _count.toDouble(),
-                    min: 5,
-                    max: 30,
-                    divisions: 25,
-                    label: '$_count',
-                    onChanged: (value) => setState(() => _count = value.round()),
-                  ),
-                ],
-                if (_kind == StudyKind.quiz) ...[
-                  const SizedBox(height: 20),
-                  const SectionHeader(title: 'Types de questions'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _QuizTypeChip(
-                        label: 'Choix unique',
-                        value: 'unique',
-                        selected: _quizTypes.contains('unique'),
-                        onChanged: _toggleQuizType,
-                      ),
-                      _QuizTypeChip(
-                        label: 'Choix multiple',
-                        value: 'multiple',
-                        selected: _quizTypes.contains('multiple'),
-                        onChanged: _toggleQuizType,
-                      ),
-                      _QuizTypeChip(
-                        label: 'Vrai / Faux',
-                        value: 'vrai_faux',
-                        selected: _quizTypes.contains('vrai_faux'),
-                        onChanged: _toggleQuizType,
-                      ),
-                    ],
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 20),
-                  InlineError(message: _error!),
-                ],
-                const SizedBox(height: 26),
-                if (bureau)
-                  Center(
-                    child: _boutonGenerer(app, source, needsPreparation, busy),
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    child: _boutonGenerer(app, source, needsPreparation, busy),
-                  ),
-                const SizedBox(height: 10),
-                Text(
-                  needsPreparation
-                      ? 'Le texte sera extrait sur ton appareil, sans envoyer le fichier. '
-                          'Ensuite, tout reste sur ton appareil.'
-                      : _generating
-                          ? (_progress != null
-                              ? 'Cours long : chaque partie est traitée l\'une après l\'autre.'
-                              : 'L\'IA lit le contenu et rédige ton support. Cela prend souvent 20 à 60 secondes.')
-                          : 'Les contenus générés sont des supports d\'étude, pas des avis médicaux.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
-                ),
-                if (app.sources.isNotEmpty && !_fromCourse) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Astuce : rattache le sujet à un cours existant pour ancrer les réponses dans ton programme.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
-                  ),
-                ],
-              ],
               ),
-            ),
             if (busy)
               Positioned.fill(
                 child: ColoredBox(
@@ -521,6 +359,353 @@ class _CreateScreenState extends State<CreateScreen> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _partieSource(
+    AppState app,
+    SourceDoc? source,
+    bool needsPreparation,
+    List<SourcePart>? parts,
+  ) {
+    return [
+      if (app.sources.isNotEmpty) ...[
+        _ModeSelector(
+          fromCourse: _fromCourse,
+          onChanged: (value) => setState(() {
+            _fromCourse = value;
+            if (value && _sourceId == null && app.sources.isNotEmpty) {
+              _sourceId = app.sources.first.id;
+            }
+          }),
+        ),
+        const SizedBox(height: 16),
+      ],
+      if (_fromCourse && app.sources.isNotEmpty) ...[
+        DropdownButtonFormField<String>(
+          initialValue: _sourceId ?? app.sources.first.id,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Cours source',
+            prefixIcon: Icon(Icons.menu_book_outlined, size: 20),
+          ),
+          items: [
+            for (final item in app.sources)
+              DropdownMenuItem(
+                value: item.id,
+                child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (value) => setState(() {
+            _sourceId = value;
+            final selected = _selectedSource(app);
+            if (selected != null) _subject.text = selected.subject;
+          }),
+        ),
+        if (source != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Pill(label: source.subject, background: MnemoColors.primarySoft, foreground: MnemoColors.primary),
+              const SizedBox(width: 8),
+              Text(charsLabel(source.characters), style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+          if (needsPreparation) ...[
+            const SizedBox(height: 12),
+            const _PreparationNote(),
+          ] else if (_loadingPartsFor == source.id) ...[
+            const SizedBox(height: 12),
+            const _ScopeLoading(),
+          ] else if (parts != null && parts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _ScopeCard(
+              source: source,
+              parts: parts,
+              selection: _selection,
+              onChoose: () => _openScope(app, source, parts),
+            ),
+          ],
+        ],
+      ] else ...[
+        TextField(
+          controller: _topic,
+          minLines: 1,
+          maxLines: 3,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Sujet à étudier',
+            hintText: 'Ex. : Physiologie rénale — clairance de la créatinine',
+            prefixIcon: Icon(Icons.lightbulb_outline_rounded, size: 20),
+            alignLabelWithHint: true,
+          ),
+        ),
+      ],
+      const SizedBox(height: 14),
+      TextField(
+        controller: _subject,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: 'Matière',
+          hintText: 'Ex. : Néphrologie',
+          prefixIcon: Icon(Icons.local_hospital_outlined, size: 20),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _partieFormat(
+    AppState app,
+    SourceDoc? source,
+    bool needsPreparation,
+    bool busy,
+  ) {
+    final bureau = estBureau(context);
+    void choisir(StudyKind kind) {
+      setState(() {
+        _kind = kind;
+        if (kind == StudyKind.flashcards && _count < 6) _count = 10;
+      });
+    }
+
+    Widget titre(String texte, String? sousTitre) => bureau
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  texte,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (sousTitre != null)
+                  Text(
+                    sousTitre,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                  ),
+              ],
+            ),
+          )
+        : SectionHeader(title: texte, subtitle: sousTitre);
+
+    return [
+      titre('Format', 'Choisis ce que tu veux obtenir'),
+      if (bureau)
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 10.0;
+            final largeur = (constraints.maxWidth - gap * 2) / 3;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final kind in StudyKind.values)
+                  SizedBox(
+                    width: largeur,
+                    height: 124,
+                    child: _KindCard(
+                      kind: kind,
+                      selected: _kind == kind,
+                      width: largeur,
+                      onTap: () => choisir(kind),
+                    ),
+                  ),
+              ],
+            );
+          },
+        )
+      else
+        SizedBox(
+          height: 124,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: StudyKind.values.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final kind = StudyKind.values[index];
+              return _KindCard(
+                kind: kind,
+                selected: _kind == kind,
+                onTap: () => choisir(kind),
+              );
+            },
+          ),
+        ),
+      SizedBox(height: bureau ? 16 : 24),
+      titre('Niveau', 'La difficulté des questions et du vocabulaire'),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'facile', label: Text('Facile')),
+          ButtonSegment(value: 'moyen', label: Text('Moyen')),
+          ButtonSegment(value: 'difficile', label: Text('Difficile')),
+        ],
+        selected: {_difficulty},
+        onSelectionChanged: (value) => setState(() => _difficulty = value.first),
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          backgroundColor: MnemoColors.surface,
+          selectedBackgroundColor: MnemoColors.primarySoft,
+          selectedForegroundColor: MnemoColors.primary,
+          side: BorderSide(color: MnemoColors.border),
+        ),
+      ),
+      if (_kind == StudyKind.flashcards || _kind == StudyKind.quiz || _kind == StudyKind.exercises) ...[
+        SizedBox(height: bureau ? 14 : 24),
+        titre(
+          'Quantité',
+          _kind == StudyKind.flashcards
+              ? '$_count flashcards'
+              : _kind == StudyKind.quiz
+                  ? '$_count questions'
+                  : '$_count exercices',
+        ),
+        Slider(
+          value: _count.toDouble(),
+          min: 5,
+          max: 30,
+          divisions: 25,
+          label: '$_count',
+          onChanged: (value) => setState(() => _count = value.round()),
+        ),
+      ],
+      if (_kind == StudyKind.quiz) ...[
+        SizedBox(height: bureau ? 12 : 20),
+        titre('Types de questions', null),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _QuizTypeChip(
+              label: 'Choix unique',
+              value: 'unique',
+              selected: _quizTypes.contains('unique'),
+              onChanged: _toggleQuizType,
+            ),
+            _QuizTypeChip(
+              label: 'Choix multiple',
+              value: 'multiple',
+              selected: _quizTypes.contains('multiple'),
+              onChanged: _toggleQuizType,
+            ),
+            _QuizTypeChip(
+              label: 'Vrai / Faux',
+              value: 'vrai_faux',
+              selected: _quizTypes.contains('vrai_faux'),
+              onChanged: _toggleQuizType,
+            ),
+          ],
+        ),
+      ],
+      if (!bureau) ...[
+        if (_error != null) ...[
+          const SizedBox(height: 20),
+          InlineError(message: _error!),
+        ],
+        const SizedBox(height: 26),
+        SizedBox(
+          width: double.infinity,
+          child: _boutonGenerer(app, source, needsPreparation, busy),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          _texteAide(needsPreparation),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+        ),
+        if (app.sources.isNotEmpty && !_fromCourse) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Astuce : rattache le sujet à un cours existant pour ancrer les réponses dans ton programme.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+          ),
+        ],
+      ],
+    ];
+  }
+
+  String _texteAide(bool needsPreparation) {
+    if (needsPreparation) {
+      return 'Le texte sera extrait sur ton appareil, sans envoyer le fichier. '
+          'Ensuite, tout reste sur ton appareil.';
+    }
+    if (_generating) {
+      return _progress != null
+          ? 'Cours long : chaque partie est traitée l\'une après l\'autre.'
+          : 'L\'IA lit le contenu et rédige ton support. Cela prend souvent 20 à 60 secondes.';
+    }
+    return 'Les contenus générés sont des supports d\'étude, pas des avis médicaux.';
+  }
+
+  Widget _barreAction(
+    AppState app,
+    SourceDoc? source,
+    bool needsPreparation,
+    bool busy,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: MnemoColors.surface,
+        border: Border(top: BorderSide(color: MnemoColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1040),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _error != null
+                        ? Row(
+                            children: [
+                              Icon(
+                                Icons.error_outline_rounded,
+                                size: 16,
+                                color: MnemoColors.danger,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: MnemoColors.danger,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            _texteAide(needsPreparation),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                          ),
+                  ),
+                  const SizedBox(width: 16),
+                  _boutonGenerer(app, source, needsPreparation, busy),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -667,6 +852,67 @@ class _CreateScreenState extends State<CreateScreen> {
   }
 }
 
+class _Panneau extends StatelessWidget {
+  const _Panneau({
+    required this.icon,
+    required this.titre,
+    required this.sousTitre,
+    required this.children,
+  });
+
+  final IconData icon;
+  final String titre;
+  final String sousTitre;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: BoxDecoration(
+        color: MnemoColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: MnemoColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: MnemoColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titre,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      sousTitre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
 class _ModeSelector extends StatelessWidget {
   const _ModeSelector({required this.fromCourse, required this.onChanged});
 
@@ -758,17 +1004,23 @@ class _ModeButton extends StatelessWidget {
 }
 
 class _KindCard extends StatelessWidget {
-  const _KindCard({required this.kind, required this.selected, required this.onTap});
+  const _KindCard({
+    required this.kind,
+    required this.selected,
+    required this.onTap,
+    this.width = 118,
+  });
 
   final StudyKind kind;
   final bool selected;
   final VoidCallback onTap;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final rayon = estBureau(context) ? 8.0 : 18.0;
     return SizedBox(
-      width: 118,
+      width: width,
       child: Material(
         color: selected ? MnemoColors.primary : MnemoColors.surface,
         borderRadius: BorderRadius.circular(rayon),

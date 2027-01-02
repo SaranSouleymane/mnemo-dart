@@ -13,11 +13,25 @@ import 'widgets/exam_session_card.dart';
 /// chronologique des sessions. En mode [apercu], les boutons Modifier et
 /// Valider encadrent la validation du formulaire ; sinon c'est la vue
 /// « Voir les détails » depuis le calendrier.
-class ExamPlanningScreen extends StatelessWidget {
+///
+/// Sur bureau, l'écran est scindé en deux : le calendrier à gauche, le détail
+/// des sessions à droite. Cliquer un jour filtre le détail sur ce jour ; un
+/// second clic (ou « Toutes les sessions ») revient à la liste complète.
+class ExamPlanningScreen extends StatefulWidget {
   const ExamPlanningScreen({super.key, required this.exam, this.apercu = false});
 
   final Exam exam;
   final bool apercu;
+
+  @override
+  State<ExamPlanningScreen> createState() => _ExamPlanningScreenState();
+}
+
+class _ExamPlanningScreenState extends State<ExamPlanningScreen> {
+  String? _jourSelectionne;
+
+  Exam get exam => widget.exam;
+  bool get apercu => widget.apercu;
 
   @override
   Widget build(BuildContext context) {
@@ -64,51 +78,35 @@ class ExamPlanningScreen extends StatelessWidget {
       ),
       body: SafeArea(
         bottom: false,
-        child: colonneBureau(
-          context,
-          ListView(
-          padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, bureau ? 8 : 4, bureau ? 24 : 20, 32),
-          children: [
-            _entete(
-              context,
-              nbSessions: sessions.length,
-              totalMinutes: totalMinutes,
-              debut: debut,
-              fin: fin,
-            ),
-            const SizedBox(height: 14),
-            _legende(),
-            const SizedBox(height: 12),
-            ...moisDeLIntervalle(
-              debut: debut,
-              fin: fin.isAfter(debut) ? fin : debut,
-              marqueurs: _marqueurs(exam),
-              onJour: (iso) => _ouvrirJour(context, iso, sessions),
-            ),
-            const SizedBox(height: 22),
-            SectionHeader(
-              title: 'Sessions du planning',
-              subtitle: sessions.isEmpty
-                  ? 'Aucune session générée'
-                  : '${sessions.length} session${sessions.length > 1 ? 's' : ''} · '
-                        '$totalMinutes min au total',
-            ),
-            if (sessions.isEmpty)
-              AppCard(
-                padding: const EdgeInsets.all(18),
-                child: Text(
-                  'Aucune session n\'a pu être placée dans l\'intervalle choisi. '
-                  'Modifie le planning pour libérer des jours ou du temps.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(height: 1.5),
+        child: bureau
+            ? _bureau(context, sessions, totalMinutes, debut, fin)
+            : colonneBureau(
+                context,
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                  children: [
+                    _entete(
+                      context,
+                      nbSessions: sessions.length,
+                      totalMinutes: totalMinutes,
+                      debut: debut,
+                      fin: fin,
+                    ),
+                    const SizedBox(height: 14),
+                    _legende(),
+                    const SizedBox(height: 12),
+                    ...moisDeLIntervalle(
+                      debut: debut,
+                      fin: fin.isAfter(debut) ? fin : debut,
+                      marqueurs: _marqueurs(exam),
+                      onJour: (iso) => _ouvrirJour(context, iso, sessions),
+                    ),
+                    const SizedBox(height: 22),
+                    _enteteSessions(context, sessions, totalMinutes),
+                    ..._corpsSessions(context, sessions, totalMinutes),
+                  ],
                 ),
-              )
-            else
-              ..._listeSessions(context, sessions),
-          ],
-        ),
-        ),
+              ),
       ),
       bottomNavigationBar: apercu && !bureau
           ? SafeArea(
@@ -118,18 +116,13 @@ class ExamPlanningScreen extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1040),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(bureau ? 24 : 20, 8, bureau ? 24 : 20, bureau ? 16 : 12),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     child: Row(
-                      mainAxisAlignment: bureau
-                          ? MainAxisAlignment.end
-                          : MainAxisAlignment.start,
-                      children: bureau
-                          ? [boutonModifier, const SizedBox(width: 8), boutonValider]
-                          : [
-                              Expanded(child: boutonModifier),
-                              const SizedBox(width: 10),
-                              Expanded(child: boutonValider),
-                            ],
+                      children: [
+                        Expanded(child: boutonModifier),
+                        const SizedBox(width: 10),
+                        Expanded(child: boutonValider),
+                      ],
                     ),
                   ),
                 ),
@@ -137,6 +130,171 @@ class ExamPlanningScreen extends StatelessWidget {
             )
           : null,
     );
+  }
+
+  Widget _bureau(
+    BuildContext context,
+    List<SessionRevision> sessions,
+    int totalMinutes,
+    DateTime debut,
+    DateTime fin,
+  ) {
+    final selection = _jourSelectionne;
+    final jour = selection == null ? null : DateTime.tryParse(selection);
+    final sessionsJour = selection == null
+        ? sessions
+        : sessions
+            .where((session) =>
+                session.date == selection && session.coursActifs.isNotEmpty)
+            .toList();
+
+    return colonneBureau(
+      context,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 5,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 32),
+                children: [
+                  _entete(
+                    context,
+                    nbSessions: sessions.length,
+                    totalMinutes: totalMinutes,
+                    debut: debut,
+                    fin: fin,
+                  ),
+                  const SizedBox(height: 14),
+                  _legende(),
+                  const SizedBox(height: 12),
+                  ...moisDeLIntervalle(
+                    debut: debut,
+                    fin: fin.isAfter(debut) ? fin : debut,
+                    selection:
+                        selection == null ? const <String>{} : {selection},
+                    marqueurs: _marqueurs(exam),
+                    onJour: (iso) => setState(() {
+                      _jourSelectionne = _jourSelectionne == iso ? null : iso;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 4,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 32),
+                children: [
+                  if (selection == null)
+                    _enteteSessions(context, sessions, totalMinutes)
+                  else
+                    _enteteJour(context, selection, jour),
+                  ..._corpsSessions(
+                    context,
+                    sessionsJour,
+                    totalMinutes,
+                    jour: selection,
+                    estJourExamen:
+                        selection != null &&
+                        jour != null &&
+                        isSameDay(exam.date, jour),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _enteteSessions(
+    BuildContext context,
+    List<SessionRevision> sessions,
+    int totalMinutes,
+  ) {
+    return SectionHeader(
+      title: 'Sessions du planning',
+      subtitle: sessions.isEmpty
+          ? 'Aucune session générée'
+          : '${sessions.length} session${sessions.length > 1 ? 's' : ''} · '
+                '$totalMinutes min au total',
+    );
+  }
+
+  Widget _enteteJour(BuildContext context, String iso, DateTime? jour) {
+    final estJourExamen = jour != null && isSameDay(exam.date, jour);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  jour == null ? iso : capitalize(fullDate(jour)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  estJourExamen
+                      ? 'Jour de l\'examen · ${exam.title}'
+                      : exam.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            onPressed: () => setState(() => _jourSelectionne = null),
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const Text('Toutes les sessions'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _corpsSessions(
+    BuildContext context,
+    List<SessionRevision> sessions,
+    int totalMinutes, {
+    String? jour,
+    bool estJourExamen = false,
+  }) {
+    if (sessions.isEmpty) {
+      final message = jour == null
+          ? 'Aucune session n\'a pu être placée dans l\'intervalle choisi. '
+                'Modifie le planning pour libérer des jours ou du temps.'
+          : estJourExamen
+              ? 'C\'est le jour de l\'examen : aucune session de révision prévue.'
+              : 'Aucune session prévue ce jour-là.';
+      return [
+        AppCard(
+          padding: const EdgeInsets.all(18),
+          child: Text(
+            message,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.5),
+          ),
+        ),
+      ];
+    }
+    return _listeSessions(context, sessions, entetesJour: jour == null);
   }
 
   Widget _entete(
@@ -290,12 +448,13 @@ class ExamPlanningScreen extends StatelessWidget {
 
   List<Widget> _listeSessions(
     BuildContext context,
-    List<SessionRevision> sessions,
-  ) {
+    List<SessionRevision> sessions, {
+    bool entetesJour = true,
+  }) {
     final widgets = <Widget>[];
     String? jourCourant;
     for (final session in sessions) {
-      if (session.date != jourCourant) {
+      if (entetesJour && session.date != jourCourant) {
         jourCourant = session.date;
         final date = DateTime.tryParse(session.date);
         if (widgets.isNotEmpty) widgets.add(const SizedBox(height: 16));
@@ -344,31 +503,6 @@ class ExamPlanningScreen extends StatelessWidget {
         .where((session) => session.date == iso && session.coursActifs.isNotEmpty)
         .toList();
     final estJourExamen = isSameDay(exam.date, jour ?? exam.date);
-    if (estBureau(context)) {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => Dialog(
-          backgroundColor: MnemoColors.surface,
-          insetPadding: const EdgeInsets.all(40),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: MnemoColors.border),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 620),
-            child: _contenuJour(
-              dialogContext,
-              context,
-              jour: jour,
-              iso: iso,
-              sessions: sessions,
-              estJourExamen: estJourExamen,
-            ),
-          ),
-        ),
-      );
-      return;
-    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
