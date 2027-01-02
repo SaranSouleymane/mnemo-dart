@@ -392,6 +392,7 @@ class AppState extends ChangeNotifier {
     await notifications.syncExams(
       exams,
       actif: settings.notificationsEnabled,
+      titresCours: {for (final source in sources) source.id: source.title},
     );
   }
 
@@ -1126,6 +1127,7 @@ class AppState extends ChangeNotifier {
     await notifications.syncExams(
       exams,
       actif: settings.notificationsEnabled,
+      titresCours: {for (final source in sources) source.id: source.title},
     );
     notifyListeners();
     return prepared;
@@ -1139,6 +1141,7 @@ class AppState extends ChangeNotifier {
     await notifications.syncExams(
       exams,
       actif: settings.notificationsEnabled,
+      titresCours: {for (final source in sources) source.id: source.title},
     );
     notifyListeners();
   }
@@ -1240,6 +1243,7 @@ class AppState extends ChangeNotifier {
     await notifications.syncExams(
       exams,
       actif: settings.notificationsEnabled,
+      titresCours: {for (final source in sources) source.id: source.title},
     );
     notifyListeners();
   }

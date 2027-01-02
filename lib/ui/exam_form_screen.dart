@@ -476,7 +476,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ],
         ),
         content: Text(
-          'Recevoir une notification la veille à 18:00 et le matin du jour J à 7:30 pour « ${exam.title} » ?\n\n'
+          'Recevoir un rappel à l\'heure de début de chaque session de révision, '
+          'ainsi qu\'un rappel la veille à 18:00 et le matin du jour J à 7:30 '
+          'pour « ${exam.title} » ?\n\n'
           'Les rappels sont programmés sur cet appareil et servent aussi au rappel quotidien de révision.',
           style: const TextStyle(height: 1.5),
         ),

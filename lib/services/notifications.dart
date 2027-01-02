@@ -237,9 +237,15 @@ class NotificationService {
     });
   }
 
-  /// Programme les rappels des examens à venir (veille à 18:00 et jour J à
-  /// 7:30). Avec [actif] à faux, seuls les rappels existants sont retirés.
-  Future<void> syncExams(List<Exam> exams, {bool actif = true}) async {
+  /// Programme les rappels des examens à venir : veille à 18:00, jour J à
+  /// 7:30 et, pour chaque session de révision des 14 prochains jours, un
+  /// rappel à l'heure de début prévue. Avec [actif] à faux, seuls les rappels
+  /// existants sont retirés.
+  Future<void> syncExams(
+    List<Exam> exams, {
+    bool actif = true,
+    Map<String, String> titresCours = const {},
+  }) async {
     if (!isAvailable || !_ready) return;
     for (final exam in exams) {
       await cancelExam(exam.id);
@@ -248,9 +254,11 @@ class NotificationService {
     if (!actif) return;
     await _refreshExactAlarm();
     final now = DateTime.now();
+    final aujourdHui = dateOnly(now);
+    final horizon = addDays(aujourdHui, 14);
     for (final exam in exams) {
       try {
-        if (exam.date.isBefore(dateOnly(now))) continue;
+        if (exam.date.isBefore(aujourdHui)) continue;
         final dayBefore = DateTime(exam.date.year, exam.date.month, exam.date.day, 18).subtract(const Duration(days: 1));
         if (dayBefore.isAfter(now)) {
           await _scheduleExam(
@@ -273,6 +281,46 @@ class NotificationService {
           );
           if (_estWindows) {
             _armerExamWindows(_examId(exam.id, 1), morning, 'Examen aujourd\'hui', '${exam.title} — ${exam.subject}');
+          }
+        }
+        final sessions = <(DateTime, SessionRevision)>[];
+        for (final session in exam.sessions) {
+          if (session.statut == 'annule' || session.statut == 'annulee') continue;
+          if (session.estTerminee) continue;
+          final jour = DateTime.tryParse(session.date);
+          final intervalle = session.intervalleMinutes;
+          if (jour == null || intervalle == null) continue;
+          if (jour.isAfter(horizon)) continue;
+          final debut = DateTime(
+            jour.year,
+            jour.month,
+            jour.day,
+            intervalle.$1 ~/ 60,
+            intervalle.$1 % 60,
+          );
+          if (!debut.isAfter(now)) continue;
+          sessions.add((debut, session));
+        }
+        sessions.sort((a, b) => a.$1.compareTo(b.$1));
+        var slot = 0;
+        for (final (debut, session) in sessions) {
+          if (slot >= _sessionSlots) break;
+          final noms = <String>[];
+          for (final cours in session.coursActifs) {
+            final titre = titresCours[cours.courseId]?.trim() ?? '';
+            if (titre.isNotEmpty && !noms.contains(titre)) noms.add(titre);
+            if (noms.length >= 2) break;
+          }
+          final body = [
+            '${exam.title} — ${session.nom} (${session.intervalle})',
+            if (noms.isNotEmpty) noms.join(', '),
+          ].join(' · ');
+          const titre = 'C\'est l\'heure de réviser';
+          final id = _examSessionId(exam.id, slot);
+          slot++;
+          await _scheduleExam(id: id, when: debut, title: titre, body: body);
+          if (_estWindows) {
+            _armerExamWindows(id, debut, titre, body);
           }
         }
       } catch (_) {
@@ -304,6 +352,10 @@ class NotificationService {
     try {
       await _plugin.cancel(id: _examId(examId, 0));
       await _plugin.cancel(id: _examId(examId, 1));
+      for (var slot = 0; slot < _sessionSlots; slot++) {
+        _timersExamsWindows.remove(_examSessionId(examId, slot))?.cancel();
+        await _plugin.cancel(id: _examSessionId(examId, slot));
+      }
     } catch (_) {}
   }
 
@@ -316,6 +368,11 @@ class NotificationService {
   }
 
   static int _examId(String examId, int slot) => 20000 + (_stableHash(examId) % 90000) * 2 + slot;
+
+  static const int _sessionSlots = 64;
+
+  static int _examSessionId(String examId, int slot) =>
+      500000 + (_stableHash(examId) % 10000000) * _sessionSlots + slot;
 
   static const AndroidNotificationDetails _androidDetails = AndroidNotificationDetails(
     'mnemo_rappels',
