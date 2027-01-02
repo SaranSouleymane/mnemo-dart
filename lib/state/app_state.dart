@@ -389,7 +389,10 @@ class AppState extends ChangeNotifier {
       body: body,
       enabled: settings.notificationsEnabled,
     );
-    await notifications.syncExams(exams);
+    await notifications.syncExams(
+      exams,
+      actif: settings.notificationsEnabled,
+    );
   }
 
   SourceDoc? sourceById(String? id) {
@@ -1120,7 +1123,10 @@ class AppState extends ChangeNotifier {
     exams = [...exams.where((item) => item.id != prepared.id), prepared]
       ..sort((a, b) => a.date.compareTo(b.date));
     await regeneratePlan();
-    await notifications.syncExams(exams);
+    await notifications.syncExams(
+      exams,
+      actif: settings.notificationsEnabled,
+    );
     notifyListeners();
     return prepared;
   }
@@ -1130,7 +1136,10 @@ class AppState extends ChangeNotifier {
     await _db.remove(_db.exams, examId);
     exams.removeWhere((exam) => exam.id == examId);
     await regeneratePlan();
-    await notifications.syncExams(exams);
+    await notifications.syncExams(
+      exams,
+      actif: settings.notificationsEnabled,
+    );
     notifyListeners();
   }
 
@@ -1228,7 +1237,10 @@ class AppState extends ChangeNotifier {
     await _migrerExamens();
     _partsCache.clear();
     await regeneratePlan();
-    await notifications.syncExams(exams);
+    await notifications.syncExams(
+      exams,
+      actif: settings.notificationsEnabled,
+    );
     notifyListeners();
   }
 

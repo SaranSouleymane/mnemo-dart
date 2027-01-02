@@ -454,7 +454,54 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ? 'Planning de l\'examen mis à jour.'
           : 'Examen programmé : $count session${count > 1 ? 's' : ''}.',
     );
+    if (!app.settings.notificationsEnabled) {
+      await _proposerRappels(app, exam);
+      if (!mounted) return;
+    }
     Navigator.of(context).pop(exam);
+  }
+
+  /// Propose d'activer les rappels après l'enregistrement : sans eux (ou
+  /// sans l'accord Android 13+), les notifications de la veille et du jour J
+  /// ne s'afficheraient pas.
+  Future<void> _proposerRappels(AppState app, Exam exam) async {
+    final activer = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.notifications_active_outlined, size: 20, color: MnemoColors.sandIcon),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Rappels de l\'examen')),
+          ],
+        ),
+        content: Text(
+          'Recevoir une notification la veille à 18:00 et le matin du jour J à 7:30 pour « ${exam.title} » ?\n\n'
+          'Les rappels sont programmés sur cet appareil et servent aussi au rappel quotidien de révision.',
+          style: const TextStyle(height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Pas maintenant'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Activer les rappels'),
+          ),
+        ],
+      ),
+    );
+    if (activer != true) return;
+    final ok = await app.setNotificationsEnabled(true);
+    if (!ok && mounted) {
+      showToast(
+        context,
+        estBureau(context)
+            ? 'Impossible d\'activer les notifications. Vérifie qu\'elles sont autorisées pour Memora Prime dans Windows.'
+            : 'Autorise les notifications dans les réglages Android de Memora Prime.',
+      );
+    }
   }
 
   @override

@@ -229,7 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           if (!enabled && context.mounted && value) {
                             showToast(
                               context,
-                              'Autorise les notifications dans les réglages Android de Memora Prime.',
+                              estBureau(context)
+                                  ? 'Impossible d\'activer les notifications. Vérifie qu\'elles sont autorisées pour Memora Prime dans Windows.'
+                                  : 'Autorise les notifications dans les réglages Android de Memora Prime.',
                             );
                           }
                         },
@@ -237,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: Text(
                     kIsWeb
                         ? 'Disponibles uniquement dans la version Android.'
-                        : 'Un rappel quotidien pour garder le rythme.',
+                        : 'Un rappel quotidien et les rappels d\'examen.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
                   ),
                   activeThumbColor: MnemoColors.primary,
