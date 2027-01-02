@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -26,7 +27,20 @@ namespace MemoraPrimeSetup
         public const string AppProcessName = "mnemo_app";
         public const string UninstallerName = "uninstall.exe";
         public const string RegApp = @"Software\Memora Prime";
-        public const string RegUninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Memora Prime";
+        public const string RegInstallations = @"Software\Memora Prime\Installations";
+        public const string RegUninstallBase = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+        public const string RegUninstall = RegUninstallBase + @"\Memora Prime";
+
+        public sealed class Installation
+        {
+            public string Dir;
+            public string Version;
+            public Installation(string dir, string version)
+            {
+                Dir = dir;
+                Version = version;
+            }
+        }
 
         public static string CurrentVersion()
         {
@@ -169,6 +183,142 @@ namespace MemoraPrimeSetup
             return null;
         }
 
+        public static string NormaliserVersion(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return "";
+            v = v.Trim();
+            int plus = v.IndexOf('+');
+            if (plus >= 0) v = v.Substring(0, plus);
+            return v;
+        }
+
+        private static void DecouperVersion(string v, out int[] nombres, out string suffixe)
+        {
+            v = NormaliserVersion(v);
+            suffixe = "";
+            int tiret = v.IndexOf('-');
+            string noyau = tiret >= 0 ? v.Substring(0, tiret) : v;
+            if (tiret >= 0) suffixe = v.Substring(tiret + 1);
+            string[] parts = noyau.Split('.');
+            nombres = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int n = 0;
+                int.TryParse(parts[i], out n);
+                nombres[i] = n;
+            }
+        }
+
+        // Renvoie < 0 si a est plus ancienne que b, 0 si identiques, > 0 si a est plus récente.
+        // Une version finale (« 1.9.0 ») est plus récente qu'une version suffixée (« 1.9.0-test »).
+        public static int ComparerVersions(string a, string b)
+        {
+            int[] na;
+            int[] nb;
+            string sa;
+            string sb;
+            DecouperVersion(a, out na, out sa);
+            DecouperVersion(b, out nb, out sb);
+            int len = Math.Max(na.Length, nb.Length);
+            for (int i = 0; i < len; i++)
+            {
+                int x = i < na.Length ? na[i] : 0;
+                int y = i < nb.Length ? nb[i] : 0;
+                if (x != y) return x < y ? -1 : 1;
+            }
+            if (sa.Length == 0 && sb.Length == 0) return 0;
+            if (sa.Length == 0) return 1;
+            if (sb.Length == 0) return -1;
+            return string.Compare(sa, sb, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Version réellement installée : lue dans l'exécutable présent dans le dossier,
+        // ce qui reste juste même si l'application a été mise à jour sans passer par l'installateur.
+        public static string VersionDuDossier(string dir)
+        {
+            try
+            {
+                string exe = Path.Combine(dir, AppExeName);
+                if (File.Exists(exe))
+                {
+                    FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(exe);
+                    string v = NormaliserVersion(fvi.ProductVersion);
+                    if (!string.IsNullOrEmpty(v)) return v;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static string CleInstallation(string dir)
+        {
+            string n = NormaliserDossier(dir).ToLowerInvariant();
+            ulong h = 14695981039346656037UL;
+            foreach (char c in n)
+            {
+                h ^= c;
+                h *= 1099511628211UL;
+            }
+            return h.ToString("x16");
+        }
+
+        private static void AjouterInstallation(List<Installation> res, HashSet<string> vus, string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || vus.Contains(dir)) return;
+            if (!IsValidInstallDir(dir) || !IsPreviousInstall(dir)) return;
+            string v = VersionDuDossier(dir);
+            if (string.IsNullOrEmpty(v)) return;
+            vus.Add(dir);
+            res.Add(new Installation(dir, v));
+        }
+
+        // Toutes les installations Memora Prime connues et encore présentes sur le disque.
+        public static List<Installation> Installations()
+        {
+            List<Installation> res = new List<Installation>();
+            HashSet<string> vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (RegistryKey racine = Registry.CurrentUser.OpenSubKey(RegInstallations))
+                {
+                    if (racine != null)
+                    {
+                        foreach (string nom in racine.GetSubKeyNames())
+                        {
+                            using (RegistryKey k = racine.OpenSubKey(nom))
+                            {
+                                if (k == null) continue;
+                                AjouterInstallation(res, vus, NormaliserDossier(k.GetValue("InstallDir") as string));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            // Installation enregistrée par une version précédente de l'installateur (clé unique)
+            AjouterInstallation(res, vus, NormaliserDossier(ReadInstallDir()));
+            return res;
+        }
+
+        public static Installation Trouver(List<Installation> liste, string dir)
+        {
+            foreach (Installation i in liste)
+            {
+                if (string.Equals(i.Dir, dir, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return null;
+        }
+
+        public static Installation PlusRecente(List<Installation> liste)
+        {
+            Installation best = null;
+            foreach (Installation i in liste)
+            {
+                if (best == null || ComparerVersions(i.Version, best.Version) > 0) best = i;
+            }
+            return best;
+        }
+
         public static bool IsAppRunning()
         {
             Process[] procs = Process.GetProcessesByName(AppProcessName);
@@ -187,11 +337,8 @@ namespace MemoraPrimeSetup
             if (Directory.Exists(dir) && !IsSafeInstallDir(dir))
                 throw new InvalidOperationException("Le dossier choisi contient déjà des fichiers qui n'appartiennent pas à " + AppName + " : " + dir);
 
-            string ancien = ReadInstallDir();
-            if (!string.IsNullOrEmpty(ancien)) ancien = NormaliserDossier(ancien);
-
-            // Mise à jour en place : l'ancien dossier d'installation est remplacé.
-            // Les données de l'application vivent dans %APPDATA% et ne sont jamais touchées.
+            // Mise à jour en place : le contenu de ce dossier est remplacé.
+            // Les autres installations et les données de l'application (%APPDATA%) ne sont jamais touchées.
             if (Directory.Exists(dir)) DeleteDirectoryRobust(dir);
             Directory.CreateDirectory(dir);
 
@@ -200,25 +347,7 @@ namespace MemoraPrimeSetup
             WriteUninstaller(dir);
             CreateShortcuts(dir);
             WriteRegistry(dir, version);
-            NettoyerAncienDossier(ancien, dir);
             Report(progress, 100);
-        }
-
-        private static void NettoyerAncienDossier(string ancien, string nouveau)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(ancien)) return;
-                if (string.Equals(ancien, nouveau, StringComparison.OrdinalIgnoreCase)) return;
-                if (!IsValidInstallDir(ancien) || !Directory.Exists(ancien)) return;
-                if (!IsPreviousInstall(ancien)) return;
-                if ((nouveau + "\\").StartsWith(ancien + "\\", StringComparison.OrdinalIgnoreCase)) return;
-                DeleteDirectoryRobust(ancien);
-            }
-            catch
-            {
-                // Un ancien dossier impossible à retirer ne doit pas annuler l'installation.
-            }
         }
 
         private static void ExtractPayload(string dir, IProgress<int> progress)
@@ -322,16 +451,62 @@ namespace MemoraPrimeSetup
             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
         }
 
+        private static string CleUninstallPour(string dir)
+        {
+            // Réutilise la clé « Applications installées » qui pointe déjà vers ce dossier.
+            try
+            {
+                using (RegistryKey u = Registry.CurrentUser.OpenSubKey(RegUninstallBase))
+                {
+                    if (u != null)
+                    {
+                        foreach (string nom in u.GetSubKeyNames())
+                        {
+                            if (!nom.StartsWith(AppName, StringComparison.OrdinalIgnoreCase)) continue;
+                            using (RegistryKey k = u.OpenSubKey(nom))
+                            {
+                                if (k == null) continue;
+                                string loc = NormaliserDossier(k.GetValue("InstallLocation") as string);
+                                if (string.Equals(loc, dir, StringComparison.OrdinalIgnoreCase))
+                                    return RegUninstallBase + "\\" + nom;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            // Sinon : première clé libre « Memora Prime », puis « Memora Prime (2) », etc.
+            for (int i = 1; i < 100; i++)
+            {
+                string nom = i == 1 ? AppName : AppName + " (" + i + ")";
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RegUninstallBase + "\\" + nom))
+                {
+                    if (k == null) return RegUninstallBase + "\\" + nom;
+                }
+            }
+            return RegUninstall;
+        }
+
         private static void WriteRegistry(string dir, string version)
         {
             string exe = Path.Combine(dir, AppExeName);
             string uninst = Path.Combine(dir, UninstallerName);
+
+            // Liste des installations : une entrée par dossier installé.
+            using (RegistryKey r = Registry.CurrentUser.CreateSubKey(RegInstallations))
+            using (RegistryKey k = r.CreateSubKey(CleInstallation(dir)))
+            {
+                k.SetValue("InstallDir", dir);
+                k.SetValue("Version", version);
+            }
+            // Clé historique : dernier dossier installé (proposé par défaut au lancement suivant).
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegApp))
             {
                 k.SetValue("InstallDir", dir);
                 k.SetValue("Version", version);
             }
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegUninstall))
+            // Entrée « Applications installées » propre à ce dossier.
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(CleUninstallPour(dir)))
             {
                 k.SetValue("DisplayName", AppName);
                 k.SetValue("DisplayVersion", version);
@@ -593,7 +768,7 @@ namespace MemoraPrimeSetup
             noteLabel.Location = new Point(32, 250);
             noteLabel.Size = new Size(476, 56);
             noteLabel.ForeColor = TexteAttenue;
-            noteLabel.Text = "Un dossier non vide reçoit un nouveau sous-dossier « Memora Prime ». Une version déjà installée est remplacée ; si tu changes de dossier, l'ancienne copie est retirée. Tes cours et réglages sont conservés.";
+            noteLabel.Text = "Un dossier non vide reçoit un sous-dossier « Memora Prime ». Si une version est déjà installée, l'installateur demande avant de mettre à jour ou de changer d'emplacement. Tes cours et réglages sont conservés.";
             Controls.Add(noteLabel);
 
             statusLabel = new Label();
@@ -723,6 +898,102 @@ namespace MemoraPrimeSetup
             }
         }
 
+        private bool ChoisirAutreEmplacement(ref string cible)
+        {
+            string actuel = cible;
+            bool annule;
+            string choisi = DossierDialog.Choisir(this, actuel, out annule);
+            if (annule || string.IsNullOrEmpty(choisi)) return false;
+            string c = Installer.DossierCible(choisi);
+            if (c == null)
+            {
+                MessageBox.Show(this, "Impossible de créer un dossier d'installation dans :\n" + choisi, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            if (string.Equals(c, actuel, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(this, "Choisis un emplacement différent de :\n" + actuel, Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            cible = c;
+            return true;
+        }
+
+        // Vérifie la cohérence de version avec la ou les installations déjà présentes et
+        // demande l'accord de l'utilisateur avant tout remplacement ou toute copie supplémentaire.
+        private bool ConfirmerVersion(ref string cible)
+        {
+            List<Installer.Installation> installees = Installer.Installations();
+            Installer.Installation aCible = Installer.Trouver(installees, cible);
+
+            if (aCible != null)
+            {
+                int cmp = Installer.ComparerVersions(version, aCible.Version);
+                if (cmp > 0) return true; // version plus récente : mise à jour en place dans ce dossier
+
+                if (cmp == 0)
+                {
+                    int choix = BoiteChoix.Demander(this,
+                        "Memora Prime est déjà installé",
+                        "La version " + aCible.Version + " est déjà installée dans :\n" + aCible.Dir +
+                        "\n\nVeux-tu l'installer à nouveau dans un autre emplacement ?",
+                        "Choisir un autre emplacement", "Réinstaller ici", "Annuler");
+                    if (choix == 2) return true; // réinstallation explicite dans le même dossier
+                    if (choix == 1)
+                    {
+                        if (!ChoisirAutreEmplacement(ref cible)) return false;
+                        return ConfirmerVersion(ref cible);
+                    }
+                    return false;
+                }
+
+                // Version plus ancienne que celle installée ici : jamais de retour en arrière sans accord.
+                int choixAncien = BoiteChoix.Demander(this,
+                    "Version plus ancienne",
+                    "Memora Prime " + aCible.Version + " est déjà installé dans :\n" + aCible.Dir +
+                    "\n\nLa version " + version + " de cet installateur est plus ancienne. Veux-tu l'installer dans un autre emplacement (pour garder la version récente), ou remplacer l'installation existante par cette version plus ancienne ?",
+                    "Autre emplacement", "Remplacer par cette version", "Annuler");
+                if (choixAncien == 2) return true; // remplacement par une version plus ancienne accepté
+                if (choixAncien == 1)
+                {
+                    if (!ChoisirAutreEmplacement(ref cible)) return false;
+                    return ConfirmerVersion(ref cible);
+                }
+                return false;
+            }
+
+            // Aucune installation dans ce dossier : on regarde les installations ailleurs.
+            Installer.Installation existante = Installer.PlusRecente(installees);
+            if (existante == null) return true;
+
+            int cmpAutre = Installer.ComparerVersions(version, existante.Version);
+            if (cmpAutre > 0)
+            {
+                int choix = BoiteChoix.Demander(this,
+                    "Mettre à jour ou nouvel emplacement",
+                    "Memora Prime " + existante.Version + " est déjà installé dans :\n" + existante.Dir +
+                    "\n\nCette version (" + version + ") est plus récente. Veux-tu mettre à jour l'installation existante, ou installer la nouvelle version dans un nouvel emplacement (" + cible + ") ?",
+                    "Mettre à jour l'installation existante", "Nouvel emplacement", "Annuler");
+                if (choix == 1)
+                {
+                    cible = existante.Dir;
+                    return true;
+                }
+                if (choix == 2) return true; // nouvel emplacement : l'installation existante est conservée
+                return false;
+            }
+
+            string etat = cmpAutre == 0
+                ? "La même version (" + version + ") est déjà installée"
+                : "Une version plus récente (" + existante.Version + ") est déjà installée";
+            int choixAutre = BoiteChoix.Demander(this,
+                "Memora Prime est déjà installé",
+                "Memora Prime " + existante.Version + " est déjà installé dans :\n" + existante.Dir +
+                "\n\n" + etat + ". Veux-tu quand même installer cette version dans un autre emplacement (" + cible + ") ?",
+                "Autre emplacement", null, "Annuler");
+            return choixAutre == 1;
+        }
+
         private void StartInstall()
         {
             string choisi = Installer.NormaliserDossier(dirBox.Text);
@@ -743,6 +1014,7 @@ namespace MemoraPrimeSetup
                 dirBox.SelectAll();
                 return;
             }
+            if (!ConfirmerVersion(ref cible)) return;
             if (Installer.IsAppRunning())
             {
                 MessageBox.Show(this, Installer.AppName + " est ouvert. Ferme l'application puis relance l'installation pour appliquer la mise à jour.", Installer.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -750,6 +1022,7 @@ namespace MemoraPrimeSetup
             }
 
             installDir = cible;
+            dirBox.Text = cible;
             step = Step.Installing;
             ApplyStep();
 
@@ -821,6 +1094,131 @@ namespace MemoraPrimeSetup
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
             if (step == Step.Installing) e.Cancel = true;
+        }
+    }
+
+    // Boîte de dialogue de choix dans le style de l'installateur.
+    // Retour : 1 = bouton principal, 2 = bouton secondaire, 0 = annuler / fermeture.
+    internal sealed class BoiteChoix : Form
+    {
+        private static readonly Color Teal = Color.FromArgb(0x16, 0x6B, 0x5A);
+        private static readonly Color TealFonce = Color.FromArgb(0x0E, 0x4F, 0x43);
+        private static readonly Color TealSurvol = Color.FromArgb(0x12, 0x58, 0x4A);
+        private static readonly Color Fond = Color.FromArgb(0xF7, 0xF8, 0xF6);
+        private static readonly Color Texte = Color.FromArgb(0x18, 0x21, 0x1E);
+        private static readonly Color Bordure = Color.FromArgb(0xE6, 0xE9, 0xE5);
+
+        private int resultat;
+
+        public static int Demander(IWin32Window owner, string titre, string message, string textePrincipal, string texteSecondaire, string texteAnnuler)
+        {
+            using (BoiteChoix f = new BoiteChoix(titre, message, textePrincipal, texteSecondaire, texteAnnuler))
+            {
+                f.ShowDialog(owner);
+                return f.resultat;
+            }
+        }
+
+        private BoiteChoix(string titre, string message, string principal, string secondaire, string annuler)
+        {
+            Text = titre;
+            Font = new Font("Segoe UI", 9.75f, FontStyle.Regular, GraphicsUnit.Point);
+            BackColor = Fond;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            AutoScaleMode = AutoScaleMode.None;
+            StartPosition = FormStartPosition.CenterParent;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            int marge = 24;
+            int hBouton = 34;
+
+            Button bPrincipal = CreerBouton(principal, false);
+            Button bSecondaire = string.IsNullOrEmpty(secondaire) ? null : CreerBouton(secondaire, true);
+            Button bAnnuler = string.IsNullOrEmpty(annuler) ? null : CreerBouton(annuler, true);
+
+            int wPrincipal = LargeurBouton(bPrincipal);
+            int wSecondaire = bSecondaire != null ? LargeurBouton(bSecondaire) : 0;
+            int wAnnuler = bAnnuler != null ? LargeurBouton(bAnnuler) : 0;
+            int totalBoutons = wPrincipal + wSecondaire + wAnnuler + (bSecondaire != null ? 8 : 0) + (bAnnuler != null ? 8 : 0);
+            int largeur = Math.Max(500, totalBoutons + marge * 2);
+            if (largeur > 760) largeur = 760;
+
+            Font fTexte = new Font("Segoe UI", 10f, FontStyle.Regular, GraphicsUnit.Point);
+            Size mesure = TextRenderer.MeasureText(message, fTexte, new Size(largeur - marge * 2, int.MaxValue), TextFormatFlags.WordBreak);
+            int hTexte = mesure.Height + 8;
+            int yTexte = marge - 8;
+
+            Label lbl = new Label();
+            lbl.Location = new Point(marge, yTexte);
+            lbl.Size = new Size(largeur - marge * 2, hTexte);
+            lbl.Font = fTexte;
+            lbl.ForeColor = Texte;
+            lbl.Text = message;
+            Controls.Add(lbl);
+
+            int yBouton = yTexte + hTexte + 16;
+            ClientSize = new Size(largeur, yBouton + hBouton + marge - 8);
+
+            // De droite à gauche : principal, secondaire, annuler.
+            int xDroite = largeur - marge;
+            Placer(bPrincipal, wPrincipal, ref xDroite, yBouton, hBouton);
+            bPrincipal.Click += delegate { resultat = 1; Close(); };
+            AcceptButton = bPrincipal;
+            if (bSecondaire != null)
+            {
+                Placer(bSecondaire, wSecondaire, ref xDroite, yBouton, hBouton);
+                bSecondaire.Click += delegate { resultat = 2; Close(); };
+            }
+            if (bAnnuler != null)
+            {
+                Placer(bAnnuler, wAnnuler, ref xDroite, yBouton, hBouton);
+                bAnnuler.Click += delegate { resultat = 0; Close(); };
+                CancelButton = bAnnuler;
+            }
+        }
+
+        private static int LargeurBouton(Button b)
+        {
+            return Math.Max(100, TextRenderer.MeasureText(b.Text, b.Font).Width + 32);
+        }
+
+        private static Button CreerBouton(string texte, bool secondaire)
+        {
+            Button b = new Button();
+            b.Text = texte;
+            b.Font = new Font("Segoe UI", 9.75f, secondaire ? FontStyle.Regular : FontStyle.Bold, GraphicsUnit.Point);
+            b.FlatStyle = FlatStyle.Flat;
+            b.Cursor = Cursors.Hand;
+            b.UseVisualStyleBackColor = false;
+            if (secondaire)
+            {
+                b.BackColor = Color.White;
+                b.ForeColor = Texte;
+                b.FlatAppearance.BorderSize = 1;
+                b.FlatAppearance.BorderColor = Bordure;
+                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(0xEE, 0xF3, 0xF1);
+                b.FlatAppearance.MouseDownBackColor = Bordure;
+            }
+            else
+            {
+                b.BackColor = Teal;
+                b.ForeColor = Color.White;
+                b.FlatAppearance.BorderSize = 0;
+                b.FlatAppearance.MouseOverBackColor = TealSurvol;
+                b.FlatAppearance.MouseDownBackColor = TealFonce;
+            }
+            return b;
+        }
+
+        private void Placer(Button b, int w, ref int xDroite, int y, int h)
+        {
+            b.Location = new Point(xDroite - w, y);
+            b.Size = new Size(w, h);
+            Controls.Add(b);
+            xDroite -= w + 8;
         }
     }
 
